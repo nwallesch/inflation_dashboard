@@ -324,6 +324,32 @@ def _restore_ea_alias(df: pd.DataFrame, requested_geos: Sequence[str]) -> pd.Dat
     return df
 
 
+def _select_best_sadj(
+    df: pd.DataFrame,
+    group_cols: Sequence[str],
+    priority: Sequence[str] = ("SCA", "SA", "NSA"),
+) -> pd.DataFrame:
+    """For each series/period, keep the highest-priority seasonal adjustment available.
+
+    Many countries publish national accounts under ``SCA``, while e.g. Germany and France
+    publish quarterly income components (``D1``, ``B2A3G``) and French employment under
+    ``SA`` (and some smaller countries only under ``NSA``).
+    """
+    if df.empty or "s_adj" not in df.columns:
+        return df
+    rank_map = {code: idx for idx, code in enumerate(priority)}
+    work = df[df["s_adj"].isin(rank_map)].copy()
+    if work.empty:
+        return df
+    work["_sadj_rank"] = work["s_adj"].map(rank_map)
+    work = (
+        work.sort_values("_sadj_rank")
+        .drop_duplicates(subset=list(group_cols), keep="first")
+        .drop(columns=["_sadj_rank"])
+    )
+    return work
+
+
 def parse_jsonstat(payload: dict) -> pd.DataFrame:
     """Decode a Eurostat JSON-stat 2.0 response into a tidy pandas DataFrame.
 
@@ -683,10 +709,17 @@ def fetch_productivity_data(
     units: Iterable[str] = ("PCH_SM", "PCH_PRE", "I20"),
     since_quarter: str | None = None,
     until_quarter: str | None = None,
-    s_adj: str = "SCA",
 ) -> EurostatResponse:
-    """Fetch quarterly labour productivity and unit labour costs from ``namq_10_lp_ulc``."""
-    params: list[tuple[str, str]] = [("lang", "EN"), ("s_adj", s_adj)]
+    """Fetch quarterly labour productivity and unit labour costs from ``namq_10_lp_ulc``.
+
+    Uses ``SCA`` where published, falling back to ``SA`` or ``NSA`` per country.
+    """
+    params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("s_adj", "SCA"),
+        ("s_adj", "SA"),
+        ("s_adj", "NSA"),
+    ]
     for g in dict.fromkeys(geos):
         params.append(("geo", g))
     for item in dict.fromkeys(na_items):
@@ -699,35 +732,55 @@ def fetch_productivity_data(
         params.append(("untilTimePeriod", until_quarter))
 
     res = _request_eurostat("namq_10_lp_ulc", params)
-    if not res.data.empty and "date" in res.data.columns:
-        res = EurostatResponse(
-            data=res.data.sort_values(["geo", "na_item", "unit", "date"]).reset_index(
-                drop=True
-            ),
-            dataset=res.dataset,
-            updated=res.updated,
-            label=res.label,
-            request_url=res.request_url,
-        )
-    return res
+    df = _select_best_sadj(res.data, group_cols=("geo", "na_item", "unit", "time"))
+    if not df.empty and "date" in df.columns:
+        df = df.sort_values(["geo", "na_item", "unit", "date"]).reset_index(drop=True)
+    return EurostatResponse(
+        data=df,
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
+    )
 
 
 def fetch_income_shares_data(
     geos: Iterable[str],
     since_quarter: str | None = None,
     until_quarter: str | None = None,
-    s_adj: str = "SCA",
 ) -> EurostatResponse:
     """Fetch total-economy wage share (``D1``), profit share (``B2A3G``), and net taxes
     (``D2X3``) as ``% of GDP`` (``PC_GDP``) from ``namq_10_gdp``.
+
+    Automatically falls back from ``SCA`` to ``SA`` (used by Germany & France) and ``NSA``.
     """
-    return fetch_gdp_data(
-        geos=geos,
-        na_items=("D1", "B2A3G", "D2X3"),
-        units=("PC_GDP",),
-        since_quarter=since_quarter,
-        until_quarter=until_quarter,
-        s_adj=s_adj,
+    params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("s_adj", "SCA"),
+        ("s_adj", "SA"),
+        ("s_adj", "NSA"),
+        ("unit", "PC_GDP"),
+        ("na_item", "D1"),
+        ("na_item", "B2A3G"),
+        ("na_item", "D2X3"),
+    ]
+    for g in dict.fromkeys(geos):
+        params.append(("geo", g))
+    if since_quarter:
+        params.append(("sinceTimePeriod", since_quarter))
+    if until_quarter:
+        params.append(("untilTimePeriod", until_quarter))
+
+    res = _request_eurostat("namq_10_gdp", params)
+    df = _select_best_sadj(res.data, group_cols=("geo", "na_item", "unit", "time"))
+    if not df.empty and "date" in df.columns:
+        df = df.sort_values(["geo", "na_item", "unit", "date"]).reset_index(drop=True)
+    return EurostatResponse(
+        data=df,
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
     )
 
 
@@ -735,17 +788,18 @@ def fetch_corp_profit_share_data(
     geos: Iterable[str],
     since_quarter: str | None = None,
     until_quarter: str | None = None,
-    s_adj: str = "SCA",
 ) -> EurostatResponse:
     """Fetch non-financial corporations gross profit share (``B2G_B3G_RAT_S11``, % of GVA)
-    from ``nasq_10_ki``. Maps ``EA`` to ``EA21`` for seamless alignment.
+    from ``nasq_10_ki``. Maps ``EA`` to ``EA21`` and falls back ``SCA -> SA -> NSA``.
     """
     req_geos = list(dict.fromkeys(geos))
     api_geos, _ = _map_ea_to_ea21_params(req_geos)
 
     params: list[tuple[str, str]] = [
         ("lang", "EN"),
-        ("s_adj", s_adj),
+        ("s_adj", "SCA"),
+        ("s_adj", "SA"),
+        ("s_adj", "NSA"),
         ("unit", "PC"),
         ("sector", "S11"),
         ("na_item", CORP_PROFIT_ITEM),
@@ -759,6 +813,7 @@ def fetch_corp_profit_share_data(
 
     res = _request_eurostat("nasq_10_ki", params)
     df = _restore_ea_alias(res.data, req_geos)
+    df = _select_best_sadj(df, group_cols=("geo", "na_item", "time"))
     if not df.empty and "date" in df.columns:
         df = df.sort_values(["geo", "date"]).reset_index(drop=True)
 
@@ -776,16 +831,18 @@ def fetch_employment_data(
     units: Iterable[str] = ("THS_PER", "THS_HW"),
     since_quarter: str | None = None,
     until_quarter: str | None = None,
-    s_adj: str = "SCA",
 ) -> EurostatResponse:
     """Fetch total employment (``EMP_DC``) and employees (``SAL_DC``) from ``namq_10_a10_e``.
 
     Used to compute the self-employment adjustment ratio (``EMP_DC / SAL_DC``)
-    for the adjusted wage share and adjusted profit share.
+    for the adjusted wage share and adjusted profit share. Falls back ``SCA -> SA -> NSA``
+    (e.g. France publishes quarterly employment under ``SA``).
     """
     params: list[tuple[str, str]] = [
         ("lang", "EN"),
-        ("s_adj", s_adj),
+        ("s_adj", "SCA"),
+        ("s_adj", "SA"),
+        ("s_adj", "NSA"),
         ("nace_r2", "TOTAL"),
         ("na_item", "EMP_DC"),
         ("na_item", "SAL_DC"),
@@ -800,17 +857,16 @@ def fetch_employment_data(
         params.append(("untilTimePeriod", until_quarter))
 
     res = _request_eurostat("namq_10_a10_e", params)
-    if not res.data.empty and "date" in res.data.columns:
-        res = EurostatResponse(
-            data=res.data.sort_values(["geo", "unit", "na_item", "date"]).reset_index(
-                drop=True
-            ),
-            dataset=res.dataset,
-            updated=res.updated,
-            label=res.label,
-            request_url=res.request_url,
-        )
-    return res
+    df = _select_best_sadj(res.data, group_cols=("geo", "unit", "na_item", "time"))
+    if not df.empty and "date" in df.columns:
+        df = df.sort_values(["geo", "unit", "na_item", "date"]).reset_index(drop=True)
+    return EurostatResponse(
+        data=df,
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
+    )
 
 
 def compute_adjusted_income_shares(
