@@ -10,6 +10,7 @@ import streamlit as st
 
 from eurostat_client import (
     GEO_LABELS,
+    compute_adjusted_income_shares,
     compute_real_wage_growth,
     format_rate,
     month_to_quarter,
@@ -21,6 +22,7 @@ from views.shared import (
     EUROSTAT_PURPLE,
     EUROSTAT_RED,
     EUROSTAT_TEAL,
+    cached_employment_data,
     cached_gdp_data,
     cached_hicp_rates,
     cached_income_shares_data,
@@ -94,6 +96,12 @@ def render_macro_section(
             since_quarter=since_q,
             until_quarter=until_q,
         )
+        emp_res = cached_employment_data(
+            geos=query_geos,
+            units=("THS_PER",),
+            since_quarter=since_q,
+            until_quarter=until_q,
+        )
     except Exception as exc:
         st.error(f"Error fetching macroeconomic datasets from Eurostat API: {exc}")
         return
@@ -104,6 +112,9 @@ def render_macro_section(
     une_all = une_res.data
     prod_all = prod_res.data
     shares_all = shares_res.data
+    adj_shares = compute_adjusted_income_shares(
+        shares_df=shares_all, emp_df=emp_res.data, emp_unit="THS_PER"
+    )
 
     hicp_tot = (
         hicp_all[(hicp_all["coicop18"] == "TOTAL") & (hicp_all["unit"] == "RCH_A")]
@@ -147,11 +158,10 @@ def render_macro_section(
         if not prod_all.empty
         else pd.DataFrame()
     )
-    wage_share = (
-        shares_all[shares_all["na_item"] == "D1"] if not shares_all.empty else pd.DataFrame()
-    )
-    profit_share = (
-        shares_all[shares_all["na_item"] == "B2A3G"] if not shares_all.empty else pd.DataFrame()
+    adj_shares_valid = (
+        adj_shares[adj_shares["adj_wage_share_fc"].notna()]
+        if not adj_shares.empty
+        else pd.DataFrame()
     )
 
     real_wages = compute_real_wage_growth(
@@ -504,8 +514,7 @@ def render_macro_section(
             rw_real = _latest_row(real_wages, g)
             ru = _latest_row(une_tot, g)
             rp = _latest_row(prod_per, g)
-            rws = _latest_row(wage_share, g)
-            rps = _latest_row(profit_share, g)
+            r_adj = _latest_row(adj_shares_valid, g)
             score_rows.append(
                 {
                     "Country / Area": GEO_LABELS.get(g, g),
@@ -516,8 +525,8 @@ def render_macro_section(
                     "Nominal Wages YoY (%)": format_rate(rw_nom["value"], rw_nom["flag"]) if rw_nom is not None else "—",
                     "Est. Real Wages YoY (%)": f"{rw_real['real_wage_yoy']:+.1f}" if rw_real is not None else "—",
                     "Productivity YoY (%)": format_rate(rp["value"], rp["flag"]) if rp is not None else "—",
-                    "Wage Share (% GDP)": format_rate(rws["value"], rws["flag"]) if rws is not None else "—",
-                    "Profit Share (% GDP)": format_rate(rps["value"], rps["flag"]) if rps is not None else "—",
+                    "Adj. Wage Share (%)": f"{r_adj['adj_wage_share_fc']:.1f}" if r_adj is not None else "—",
+                    "Adj. Profit Share (%)": f"{r_adj['adj_profit_share_fc']:.1f}" if r_adj is not None else "—",
                     "Unemployment (%)": format_rate(ru["value"], ru["flag"]) if ru is not None else "—",
                 }
             )

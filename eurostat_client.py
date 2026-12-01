@@ -239,6 +239,17 @@ INCOME_SHARE_ITEMS: dict[str, str] = {
     "D2X3": "Net taxes on production & imports (% of GDP)",
 }
 
+INCOME_SHARE_MODES: dict[str, str] = {
+    "adj_fc": "Adjusted — at factor cost (AMECO standard, % of GDP at factor cost)",
+    "adj_mp": "Adjusted — at market prices (% of GDP)",
+    "unadj_mp": "Unadjusted — at market prices (D1 & B2A3G, % of GDP)",
+}
+
+EMP_ADJUSTMENT_UNITS: dict[str, str] = {
+    "THS_PER": "Persons (headcount, AMECO standard)",
+    "THS_HW": "Hours worked",
+}
+
 CORP_PROFIT_ITEM = "B2G_B3G_RAT_S11"
 CORP_PROFIT_LABEL = "Non-financial corporations gross profit share (% of GVA)"
 
@@ -758,6 +769,119 @@ def fetch_corp_profit_share_data(
         label=res.label,
         request_url=res.request_url,
     )
+
+
+def fetch_employment_data(
+    geos: Iterable[str],
+    units: Iterable[str] = ("THS_PER", "THS_HW"),
+    since_quarter: str | None = None,
+    until_quarter: str | None = None,
+    s_adj: str = "SCA",
+) -> EurostatResponse:
+    """Fetch total employment (``EMP_DC``) and employees (``SAL_DC``) from ``namq_10_a10_e``.
+
+    Used to compute the self-employment adjustment ratio (``EMP_DC / SAL_DC``)
+    for the adjusted wage share and adjusted profit share.
+    """
+    params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("s_adj", s_adj),
+        ("nace_r2", "TOTAL"),
+        ("na_item", "EMP_DC"),
+        ("na_item", "SAL_DC"),
+    ]
+    for g in dict.fromkeys(geos):
+        params.append(("geo", g))
+    for u in dict.fromkeys(units):
+        params.append(("unit", u))
+    if since_quarter:
+        params.append(("sinceTimePeriod", since_quarter))
+    if until_quarter:
+        params.append(("untilTimePeriod", until_quarter))
+
+    res = _request_eurostat("namq_10_a10_e", params)
+    if not res.data.empty and "date" in res.data.columns:
+        res = EurostatResponse(
+            data=res.data.sort_values(["geo", "unit", "na_item", "date"]).reset_index(
+                drop=True
+            ),
+            dataset=res.dataset,
+            updated=res.updated,
+            label=res.label,
+            request_url=res.request_url,
+        )
+    return res
+
+
+def compute_adjusted_income_shares(
+    shares_df: pd.DataFrame,
+    emp_df: pd.DataFrame,
+    emp_unit: str = "THS_PER",
+) -> pd.DataFrame:
+    """Compute adjusted and unadjusted wage & profit shares from ``namq_10_gdp`` + ``namq_10_a10_e``.
+
+    Formulas (AMECO / European Commission standard):
+    - ``emp_ratio = EMP_DC / SAL_DC`` (using persons ``THS_PER`` or hours ``THS_HW``)
+    - **Adjusted wage share (factor cost):** ``(D1 / (D1 + B2A3G)) * emp_ratio * 100``
+    - **Adjusted profit share (factor cost):** ``100 - adj_wage_share_fc``
+    - **Adjusted wage share (market prices):** ``D1 * emp_ratio``
+    - **Adjusted profit share (market prices):** ``B2A3G - D1 * (emp_ratio - 1)``
+    - **Unadjusted wage / profit share (market prices):** ``D1`` / ``B2A3G`` (% of GDP)
+    """
+    if shares_df.empty:
+        return pd.DataFrame()
+
+    sh_piv = shares_df.pivot_table(
+        index=["geo", "geo_name", "time", "date"],
+        columns="na_item",
+        values="value",
+        aggfunc="first",
+    ).reset_index()
+    if not {"D1", "B2A3G"}.issubset(sh_piv.columns):
+        return pd.DataFrame()
+
+    sh_piv["unadj_wage_share"] = sh_piv["D1"]
+    sh_piv["unadj_profit_share"] = sh_piv["B2A3G"]
+    sh_piv["net_taxes_share"] = sh_piv["D2X3"] if "D2X3" in sh_piv.columns else pd.NA
+
+    if not emp_df.empty:
+        e_sub = emp_df[emp_df["unit"] == emp_unit]
+        if not e_sub.empty:
+            e_piv = e_sub.pivot_table(
+                index=["geo", "time"],
+                columns="na_item",
+                values="value",
+                aggfunc="first",
+            ).reset_index()
+            if {"EMP_DC", "SAL_DC"}.issubset(e_piv.columns):
+                e_piv = e_piv[e_piv["SAL_DC"] > 0].copy()
+                e_piv["emp_ratio"] = e_piv["EMP_DC"] / e_piv["SAL_DC"]
+                e_piv["self_employed_pct"] = (
+                    (e_piv["EMP_DC"] - e_piv["SAL_DC"]) / e_piv["EMP_DC"] * 100.0
+                )
+                sh_piv = sh_piv.merge(
+                    e_piv[["geo", "time", "emp_ratio", "self_employed_pct"]],
+                    on=["geo", "time"],
+                    how="left",
+                )
+
+    if "emp_ratio" in sh_piv.columns:
+        fc_denom = sh_piv["D1"] + sh_piv["B2A3G"]
+        sh_piv["adj_wage_share_fc"] = (sh_piv["D1"] / fc_denom) * sh_piv["emp_ratio"] * 100.0
+        sh_piv["adj_profit_share_fc"] = 100.0 - sh_piv["adj_wage_share_fc"]
+        sh_piv["adj_wage_share_mp"] = sh_piv["D1"] * sh_piv["emp_ratio"]
+        sh_piv["adj_profit_share_mp"] = sh_piv["B2A3G"] - sh_piv["D1"] * (
+            sh_piv["emp_ratio"] - 1.0
+        )
+    else:
+        sh_piv["emp_ratio"] = pd.NA
+        sh_piv["self_employed_pct"] = pd.NA
+        sh_piv["adj_wage_share_fc"] = pd.NA
+        sh_piv["adj_profit_share_fc"] = pd.NA
+        sh_piv["adj_wage_share_mp"] = pd.NA
+        sh_piv["adj_profit_share_mp"] = pd.NA
+
+    return sh_piv.sort_values(["geo", "date"]).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------

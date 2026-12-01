@@ -8,6 +8,7 @@ import streamlit as st
 from eurostat_client import (
     fetch_available_months,
     fetch_corp_profit_share_data,
+    fetch_employment_data,
     fetch_gdp_data,
     fetch_hicp_rates,
     fetch_hicp_weights,
@@ -175,6 +176,21 @@ def cached_corp_profit_share_data(
 ):
     return fetch_corp_profit_share_data(
         geos=geos,
+        since_quarter=since_quarter,
+        until_quarter=until_quarter,
+    )
+
+
+@st.cache_data(ttl=3600, show_spinner="Fetching quarterly employment data (self-employment ratio)...")
+def cached_employment_data(
+    geos: tuple[str, ...],
+    units: tuple[str, ...],
+    since_quarter: str,
+    until_quarter: str,
+):
+    return fetch_employment_data(
+        geos=geos,
+        units=units,
         since_quarter=since_quarter,
         until_quarter=until_quarter,
     )

@@ -13,8 +13,8 @@ An interactive Python web dashboard built with **Streamlit** and **Plotly** that
 3. **💼 Wages & Labour Costs** — `lc_lci_r2_q` + `prc_hicp_minr`
    - Quarterly Wages & Salaries (`D11`), Total Labour Cost (`D1_D4_MD5`), and Non-Wage Labour Costs (`D12_D4_MD5`) across NACE Rev. 2 economic sectors (`B-S`, `B-N`, `B-E`, `C`, `F`, `G-N`, `O-S`).
    - **Estimated Real Wage Growth** computed in Python by matching quarterly nominal wage growth against quarterly-averaged HICP inflation.
-4. **⚙️ Productivity & Income Shares** — `namq_10_lp_ulc`, `namq_10_gdp` (`PC_GDP`), & `nasq_10_ki`
-   - **Wage Share & Profit Share of GDP:** Economy-wide Compensation of employees (`D1`, % of GDP), Gross operating surplus & mixed income (`B2A3G`, % of GDP), Net taxes (`D2X3`), plus Eurostat's Non-Financial Corporations Gross Profit Share (`B2G_B3G_RAT_S11`, % of GVA).
+4. **⚙️ Productivity & Income Shares** — `namq_10_lp_ulc`, `namq_10_gdp` (`PC_GDP`), `namq_10_a10_e`, & `nasq_10_ki`
+   - **Adjusted & Unadjusted Wage / Profit Share:** Computes the **AMECO / European Commission standard Adjusted Wage Share** (`[D1 / (D1 + B2A3G)] × (Total Employment / Employees) × 100`) and Adjusted Profit Share (`100% − Adjusted Wage Share`) using quarterly employment (`EMP_DC`, `SAL_DC`) from `namq_10_a10_e` (selectable by **Persons** or **Hours worked**), with sidebar toggles to switch between *Adjusted (factor cost)*, *Adjusted (market prices)*, and *Unadjusted (% of GDP)*, plus Eurostat's Non-Financial Corporations Gross Profit Share (`B2G_B3G_RAT_S11`, % of GVA).
    - **Labour Productivity & Unit Labour Costs:** Real labour productivity per person (`RLPR_PER`) and per hour worked (`RLPR_HW`) alongside Nominal Unit Labour Costs (`NULC_PER`, `NULC_HW`), plus a cross-country **Competitiveness Quadrant** (Productivity vs. ULC).
 5. **🧭 Macro Overview (Cross-Indicators)** — Combines Inflation, GDP, Wages, Productivity, Income Shares, and Monthly Unemployment (`une_rt_m`)
    - 4-pillar macro scorecard & synchronized 2×2 macro monitor.
@@ -70,5 +70,6 @@ inflation_dashboard/
 | GDP, expenditure & income shares | [`namq_10_gdp`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en) | Quarterly |
 | Wages & labour cost index | [`lc_lci_r2_q`](https://ec.europa.eu/eurostat/databrowser/view/lc_lci_r2_q/default/table?lang=en) | Quarterly |
 | Labour productivity & unit labour costs | [`namq_10_lp_ulc`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_lp_ulc/default/table?lang=en) | Quarterly |
+| Employment & self-employment ratio | [`namq_10_a10_e`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_a10_e/default/table?lang=en) | Quarterly |
 | Corporate profit share (sector accounts) | [`nasq_10_ki`](https://ec.europa.eu/eurostat/databrowser/view/nasq_10_ki/default/table?lang=en) | Quarterly |
 | Unemployment rates (total & youth) | [`une_rt_m`](https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table?lang=en) | Monthly |
