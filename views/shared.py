@@ -17,6 +17,11 @@ from eurostat_client import (
     fetch_unemployment_data,
     fetch_wages_data,
 )
+from kalecki_markups import (
+    fetch_nama_a64,
+    fetch_nama_a64_employment,
+    fetch_nasa_s11,
+)
 
 # ---------------------------------------------------------------------------
 # Eurostat color palette
@@ -194,6 +199,21 @@ def cached_employment_data(
         since_quarter=since_quarter,
         until_quarter=until_quarter,
     )
+
+
+@st.cache_data(ttl=3600, show_spinner="Fetching annual industry accounts (nama_10_a64) from Eurostat...")
+def cached_nama_a64(geo: str, since_year: int = 1995):
+    return fetch_nama_a64(geo=geo, since_year=since_year)
+
+
+@st.cache_data(ttl=3600, show_spinner="Fetching annual industry employment (nama_10_a64_e) from Eurostat...")
+def cached_nama_a64_employment(geo: str, since_year: int = 1995):
+    return fetch_nama_a64_employment(geo=geo, since_year=since_year)
+
+
+@st.cache_data(ttl=3600, show_spinner="Fetching Non-Financial Corporate accounts (nasa_10_nf_tr, S11) from Eurostat...")
+def cached_nasa_s11(geo: str, since_year: int = 1995):
+    return fetch_nasa_s11(geo=geo, since_year=since_year)
 
 
 # ---------------------------------------------------------------------------

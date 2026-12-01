@@ -16,7 +16,10 @@ An interactive Python web dashboard built with **Streamlit** and **Plotly** that
 4. **⚙️ Productivity & Income Shares** — `namq_10_lp_ulc`, `namq_10_gdp` (`PC_GDP`), `namq_10_a10_e`, & `nasq_10_ki`
    - **Adjusted & Unadjusted Wage / Profit Share:** Computes the **AMECO / European Commission standard Adjusted Wage Share** (`[D1 / (D1 + B2A3G)] × (Total Employment / Employees) × 100`) and Adjusted Profit Share (`100% − Adjusted Wage Share`) using quarterly employment (`EMP_DC`, `SAL_DC`) from `namq_10_a10_e` (selectable by **Persons** or **Hours worked**), with sidebar toggles to switch between *Adjusted (factor cost)*, *Adjusted (market prices)*, and *Unadjusted (% of GDP)*, plus Eurostat's Non-Financial Corporations Gross Profit Share (`B2G_B3G_RAT_S11`, % of GVA).
    - **Labour Productivity & Unit Labour Costs:** Real labour productivity per person (`RLPR_PER`) and per hour worked (`RLPR_HW`) alongside Nominal Unit Labour Costs (`NULC_PER`, `NULC_HW`), plus a cross-country **Competitiveness Quadrant** (Productivity vs. ULC).
-5. **🧭 Macro Overview (Cross-Indicators)** — Combines Inflation, GDP, Wages, Productivity, Income Shares, and Monthly Unemployment (`une_rt_m`)
+5. **🏷️ Markups & Sellers' Inflation** — `nama_10_a64`, `nama_10_a64_e`, & `nasa_10_nf_tr` (`S11`)
+   - **Kaleckian Markup & Counterfactual Decomposition:** Computes pure Non-Financial Corporate (`S11`) markups (`m = B2G / (D1 + P2)`) and self-employment-adjusted NACE A*64 sectoral markups (`1995–latest`), plus the exact Kaleckian constant-markup counterfactual (`h_const_m = m_base(1+j) / [1 + m_base(1+j)]`) separating **Cost-Ratio Pass-Through** (`Δh_cost_ratio`) from **Pure Markup Expansion** (`Δh_markup`).
+   - Includes `TOTAL ex-Real Estate (L68)` series, sectoral markup shift rankings (`All Clean Sectors` vs. `Systemically Significant Upstream/Distribution`), and a collapsible **Methodology & Data Quality Audit** drawer.
+6. **🧭 Macro Overview (Cross-Indicators)** — Combines Inflation, GDP, Wages, Productivity, Income Shares, and Monthly Unemployment (`une_rt_m`)
    - 4-pillar macro scorecard & synchronized 2×2 macro monitor.
    - **Growth vs. Inflation Quadrant** and **Empirical Phillips Curve Explorer** (over time & cross-country).
    - Unified cross-country macroeconomic scorecard with CSV export and full API URL reproducibility.
@@ -72,4 +75,7 @@ inflation_dashboard/
 | Labour productivity & unit labour costs | [`namq_10_lp_ulc`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_lp_ulc/default/table?lang=en) | Quarterly |
 | Employment & self-employment ratio | [`namq_10_a10_e`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_a10_e/default/table?lang=en) | Quarterly |
 | Corporate profit share (sector accounts) | [`nasq_10_ki`](https://ec.europa.eu/eurostat/databrowser/view/nasq_10_ki/default/table?lang=en) | Quarterly |
+| Industry accounts by NACE A*64 | [`nama_10_a64`](https://ec.europa.eu/eurostat/databrowser/view/nama_10_a64/default/table?lang=en) | Annual |
+| Industry employment by NACE A*64 | [`nama_10_a64_e`](https://ec.europa.eu/eurostat/databrowser/view/nama_10_a64_e/default/table?lang=en) | Annual |
+| Non-financial sector transactions (`S11`) | [`nasa_10_nf_tr`](https://ec.europa.eu/eurostat/databrowser/view/nasa_10_nf_tr/default/table?lang=en) | Annual |
 | Unemployment rates (total & youth) | [`une_rt_m`](https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table?lang=en) | Monthly |
