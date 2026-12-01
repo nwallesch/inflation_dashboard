@@ -36,6 +36,8 @@ inflation_dashboard/
 │   ├── gdp.py              # GDP & Economic Growth section
 │   ├── wages.py            # Wages & Labour Costs section
 │   ├── productivity.py     # Productivity, ULC & Profit/Wage Share section
+│   ├── markups.py          # Kaleckian Markups & Sellers' Inflation charts & audit
+│   ├── markups_explainer.py# Detailed Theory, Data & Calculations Explainer page
 │   └── macro.py            # Macro Overview & Cross-Indicators section
 ├── requirements.txt        # Python dependencies
 ├── .streamlit/
