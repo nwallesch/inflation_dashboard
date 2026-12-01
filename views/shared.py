@@ -9,11 +9,13 @@ from eurostat_client import (
     fetch_available_months,
     fetch_corp_profit_share_data,
     fetch_employment_data,
+    fetch_fiscal_accounts_data,
     fetch_gdp_data,
     fetch_hicp_rates,
     fetch_hicp_weights,
     fetch_income_shares_data,
     fetch_productivity_data,
+    fetch_sectoral_balances_data,
     fetch_unemployment_data,
     fetch_wages_data,
 )
@@ -52,7 +54,21 @@ GDP_CONTRIB_COLORS: dict[str, str] = {
     "P31_S14_S15": EUROSTAT_BLUE,
     "P3_S13": EUROSTAT_TEAL,
     "P51G": EUROSTAT_ORANGE,
+    "P52_P53": "#94A3B8",
     "P6X7": EUROSTAT_GREEN,
+    "P6": "#2E8B57",
+    "P7": EUROSTAT_RED,
+}
+
+SECTORAL_BALANCE_COLORS: dict[str, str] = {
+    "private_pct": EUROSTAT_BLUE,
+    "S14_S15_pct": EUROSTAT_BLUE,
+    "S11_pct": EUROSTAT_TEAL,
+    "S12_pct": "#7C9CE6",
+    "gov_pct": EUROSTAT_RED,
+    "S13_pct": EUROSTAT_RED,
+    "row_pct": EUROSTAT_GOLD,
+    "S2_pct": EUROSTAT_GOLD,
 }
 
 
@@ -214,6 +230,16 @@ def cached_nama_a64_employment(geo: str, since_year: int = 1995):
 @st.cache_data(ttl=3600, show_spinner="Fetching Non-Financial Corporate accounts (nasa_10_nf_tr, S11) from Eurostat...")
 def cached_nasa_s11(geo: str, since_year: int = 1995):
     return fetch_nasa_s11(geo=geo, since_year=since_year)
+
+
+@st.cache_data(ttl=3600, show_spinner="Fetching institutional sectoral balances (nasa_10_nf_tr) from Eurostat...")
+def cached_sectoral_balances(geos: tuple[str, ...], since_year: int = 1999):
+    return fetch_sectoral_balances_data(geos=geos, since_year=since_year)
+
+
+@st.cache_data(ttl=3600, show_spinner="Fetching government fiscal accounts & debt (gov_10a_main / gov_10dd_edpt1)...")
+def cached_fiscal_accounts(geos: tuple[str, ...], since_year: int = 1999):
+    return fetch_fiscal_accounts_data(geos=geos, since_year=since_year)
 
 
 # ---------------------------------------------------------------------------

@@ -158,6 +158,7 @@ GDP_ITEMS: dict[str, str] = {
     "P31_S14_S15": "Household & NPISH consumption",
     "P3_S13": "Government final consumption",
     "P51G": "Gross fixed capital formation (Investment)",
+    "P52_P53": "Changes in inventories & valuables",
     "P6": "Exports of goods & services",
     "P7": "Imports of goods & services",
     "P6X7": "Net exports (Exports minus imports)",
@@ -168,8 +169,40 @@ GDP_EXPENDITURE_CONTRIB_ITEMS: list[str] = [
     "P31_S14_S15",
     "P3_S13",
     "P51G",
+    "P52_P53",
     "P6X7",
 ]
+
+GDP_EXPENDITURE_CONTRIB_GROSS_TRADE: list[str] = [
+    "P31_S14_S15",
+    "P3_S13",
+    "P51G",
+    "P52_P53",
+    "P6",
+    "P7",
+]
+
+# ---------------------------------------------------------------------------
+# Sectoral Financial Balances & Fiscal Codebooks (nasa_10_nf_tr / gov_10*)
+# ---------------------------------------------------------------------------
+
+SECTORAL_BALANCE_SECTORS: dict[str, str] = {
+    "S14_S15": "Households & NPISH",
+    "S11": "Non-Financial Corporations",
+    "S12": "Financial Corporations",
+    "S13": "General Government (Fiscal)",
+    "S2": "Rest of the World (−External Balance)",
+    "S1": "Total Domestic Economy (External Balance)",
+}
+
+FISCAL_ITEMS: dict[str, str] = {
+    "B9": "Fiscal balance (Net lending/borrowing, % of GDP)",
+    "TR": "Total government revenue (% of GDP)",
+    "TE": "Total government expenditure (% of GDP)",
+    "D41PAY": "Interest expenditure (% of GDP)",
+    "P51G": "Public investment / GFCF (% of GDP)",
+    "GD": "Government consolidated gross debt (% of GDP)",
+}
 
 # ---------------------------------------------------------------------------
 # Wages & Labour Costs Codebooks (lc_lci_r2_q)
@@ -431,9 +464,14 @@ def parse_jsonstat(payload: dict) -> pd.DataFrame:
             **GDP_ITEMS,
             **PRODUCTIVITY_ITEMS,
             **INCOME_SHARE_ITEMS,
+            **FISCAL_ITEMS,
             CORP_PROFIT_ITEM: CORP_PROFIT_LABEL,
         }
         df["item_name"] = df["na_item"].map(lambda c: all_na_items.get(c, c))
+    if "sector" in df.columns:
+        df["sector_label_short"] = df["sector"].map(
+            lambda c: SECTORAL_BALANCE_SECTORS.get(c, c)
+        )
     if "lcstruct" in df.columns:
         df["lcstruct_name"] = df["lcstruct"].map(lambda c: WAGE_COMPONENTS.get(c, c))
     if "nace_r2" in df.columns:
@@ -938,6 +976,303 @@ def compute_adjusted_income_shares(
         sh_piv["adj_profit_share_mp"] = pd.NA
 
     return sh_piv.sort_values(["geo", "date"]).reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# 6. Sectoral Financial Balances (Godley Identity) & Fiscal Accounts
+# ---------------------------------------------------------------------------
+
+
+def fetch_sectoral_balances_data(
+    geos: Iterable[str],
+    since_year: int = 1999,
+) -> EurostatResponse:
+    """Fetch annual institutional sector net lending/borrowing (``B9``) and nominal GDP
+    (``B1GQ`` under ``S1``) from ``nasa_10_nf_tr`` and compute exact sectoral balances as
+    ``% of GDP``.
+
+    Maps ``EA`` to ``EA21`` (Eurostat's current aggregate in ``nasa_10_nf_tr``) and
+    restores ``EA`` alias for consistent UI alignment. Uses ``CP_MEUR`` so ratios
+    ``B9 / B1GQ * 100`` are currency-invariant within each year.
+    """
+    req_geos = list(dict.fromkeys(geos))
+    api_geos, _ = _map_ea_to_ea21_params(req_geos)
+
+    params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("unit", "CP_MEUR"),
+        ("direct", "PAID"),
+        ("na_item", "B9"),
+        ("na_item", "B1GQ"),
+        ("sector", "S1"),
+        ("sector", "S11"),
+        ("sector", "S12"),
+        ("sector", "S13"),
+        ("sector", "S14_S15"),
+        ("sector", "S2"),
+        ("sinceTimePeriod", str(since_year)),
+    ]
+    for g in api_geos:
+        params.append(("geo", g))
+
+    res = _request_eurostat("nasa_10_nf_tr", params, timeout=60)
+    df = _restore_ea_alias(res.data, req_geos)
+    if df.empty:
+        return EurostatResponse(
+            data=pd.DataFrame(),
+            dataset=res.dataset,
+            updated=res.updated,
+            label=res.label,
+            request_url=res.request_url,
+        )
+
+    # Extract nominal GDP (B1GQ under S1)
+    gdp = (
+        df[(df["na_item"] == "B1GQ") & (df["sector"] == "S1")][["geo", "time", "value"]]
+        .rename(columns={"value": "gdp_meur"})
+        .drop_duplicates(["geo", "time"])
+    )
+    b9 = df[df["na_item"] == "B9"].copy()
+    if b9.empty or gdp.empty:
+        return EurostatResponse(
+            data=pd.DataFrame(),
+            dataset=res.dataset,
+            updated=res.updated,
+            label=res.label,
+            request_url=res.request_url,
+        )
+
+    piv = b9.pivot_table(
+        index=["geo", "geo_name", "time", "date"],
+        columns="sector",
+        values="value",
+        aggfunc="first",
+    ).reset_index()
+    piv.columns.name = None
+    piv = piv.merge(gdp, on=["geo", "time"], how="inner")
+    piv = piv[piv["gdp_meur"] > 0].copy()
+
+    for sec in ("S1", "S11", "S12", "S13", "S14_S15", "S2"):
+        if sec not in piv.columns:
+            piv[sec] = pd.NA
+        piv[f"{sec}_pct"] = (piv[sec] / piv["gdp_meur"]) * 100.0
+
+    # Wynne Godley 3-sector aggregation:
+    # Private = Households (S14_S15) + Non-Financial Corp (S11) + Financial Corp (S12)
+    piv["private_pct"] = (
+        piv["S14_S15_pct"].fillna(0.0)
+        + piv["S11_pct"].fillna(0.0)
+        + piv["S12_pct"].fillna(0.0)
+    )
+    # Mark private_pct NaN if all 3 private components are missing
+    all_priv_na = (
+        piv["S14_S15_pct"].isna() & piv["S11_pct"].isna() & piv["S12_pct"].isna()
+    )
+    piv.loc[all_priv_na, "private_pct"] = pd.NA
+
+    piv["gov_pct"] = piv["S13_pct"]
+    piv["row_pct"] = piv["S2_pct"]
+    piv["external_pct"] = piv["S1_pct"]  # Domestic net lending = -RoW
+    piv["godley_residual_pct"] = (
+        piv["private_pct"] + piv["gov_pct"] + piv["row_pct"]
+    )
+    piv["year"] = piv["time"].astype(str).str[:4].astype(int)
+
+    return EurostatResponse(
+        data=piv.sort_values(["geo", "year"]).reset_index(drop=True),
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
+    )
+
+
+def fetch_fiscal_accounts_data(
+    geos: Iterable[str],
+    since_year: int = 1999,
+) -> tuple[EurostatResponse, EurostatResponse]:
+    """Fetch annual General Government fiscal indicators (``gov_10a_main``: ``B9``, ``TR``,
+    ``TE``, ``D41PAY``, ``P51G``) and Maastricht Gross Debt (``gov_10dd_edpt1``: ``GD``)
+    in ``% of GDP`` (``PC_GDP``), computing Primary Balance ``= B9 + D41PAY``.
+    """
+    req_geos = list(dict.fromkeys(geos))
+    api_geos, _ = _map_ea_to_ea21_params(req_geos)
+
+    main_params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("unit", "PC_GDP"),
+        ("sector", "S13"),
+        ("na_item", "B9"),
+        ("na_item", "TR"),
+        ("na_item", "TE"),
+        ("na_item", "D41PAY"),
+        ("na_item", "P51G"),
+        ("sinceTimePeriod", str(since_year)),
+    ]
+    debt_params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("unit", "PC_GDP"),
+        ("sector", "S13"),
+        ("na_item", "GD"),
+        ("sinceTimePeriod", str(since_year)),
+    ]
+    for g in api_geos:
+        main_params.append(("geo", g))
+        debt_params.append(("geo", g))
+
+    main_res = _request_eurostat("gov_10a_main", main_params, timeout=60)
+    debt_res = _request_eurostat("gov_10dd_edpt1", debt_params, timeout=60)
+
+    df_m = _restore_ea_alias(main_res.data, req_geos)
+    df_d = _restore_ea_alias(debt_res.data, req_geos)
+
+    frames = [f for f in (df_m, df_d) if not f.empty]
+    if not frames:
+        return main_res, debt_res
+
+    combined = pd.concat(frames, ignore_index=True)
+    piv = combined.pivot_table(
+        index=["geo", "geo_name", "time", "date"],
+        columns="na_item",
+        values="value",
+        aggfunc="first",
+    ).reset_index()
+    piv.columns.name = None
+    for col in ("B9", "TR", "TE", "D41PAY", "P51G", "GD"):
+        if col not in piv.columns:
+            piv[col] = pd.NA
+
+    piv["primary_balance"] = piv["B9"] + piv["D41PAY"]
+    piv["year"] = piv["time"].astype(str).str[:4].astype(int)
+    piv = piv.sort_values(["geo", "year"]).reset_index(drop=True)
+
+    merged_main_res = EurostatResponse(
+        data=piv,
+        dataset=main_res.dataset,
+        updated=main_res.updated,
+        label=main_res.label,
+        request_url=main_res.request_url,
+    )
+    return merged_main_res, debt_res
+
+
+def compute_gdp_growth_contributions(
+    gdp_df: pd.DataFrame,
+    geos: Sequence[str],
+    basis: str = "YoY",
+) -> pd.DataFrame:
+    """Return quarterly expenditure contributions to real GDP growth (percentage points)
+    for all requested ``geos``.
+
+    - Uses Eurostat's official ``CON_PPCH_SM`` (YoY) / ``CON_PPCH_PRE`` (QoQ) directly
+      whenever published (40+ geos including ``EA``, ``FR``, ``IT``, ``ES``, etc.).
+    - For countries that omit ``CON_PPCH_*`` in Eurostat (notably Germany ``DE`` and
+      Netherlands ``NL``), automatically computes nominal-share-weighted real contributions:
+      ``contrib(X_t) = (CP_{X, t-lag} / CP_{GDP, t-lag}) * RealGrowth(X_t)`` (negated
+      for Imports ``P7``), with ``P6X7 = P6 + P7`` and ``P52_P53 = B1GQ - (C + G + I + NX)``.
+    """
+    if gdp_df.empty:
+        return pd.DataFrame()
+
+    is_yoy = basis.upper() == "YOY"
+    con_unit = "CON_PPCH_SM" if is_yoy else "CON_PPCH_PRE"
+    pch_unit = "CLV_PCH_SM" if is_yoy else "CLV_PCH_PRE"
+    lag = 4 if is_yoy else 1
+
+    target_items = ["B1GQ", "P31_S14_S15", "P3_S13", "P51G", "P52_P53", "P6", "P7", "P6X7"]
+    out_frames: list[pd.DataFrame] = []
+
+    for g in dict.fromkeys(geos):
+        g_df = gdp_df[gdp_df["geo"] == g]
+        if g_df.empty:
+            continue
+
+        official = g_df[
+            (g_df["unit"] == con_unit) & (g_df["na_item"].isin(target_items))
+        ].copy()
+
+        # Check whether official contributions cover core expenditure items
+        has_official = (
+            not official.empty
+            and {"P31_S14_S15", "P3_S13", "P51G"}.issubset(set(official["na_item"]))
+        )
+        if has_official:
+            official["contrib_source"] = f"Official Eurostat ({con_unit})"
+            out_frames.append(
+                official[
+                    ["geo", "geo_name", "time", "date", "na_item", "item_name", "value", "contrib_source"]
+                ]
+            )
+            continue
+
+        # Fallback: compute from CP_MEUR lagged nominal shares * CLV_PCH real growth
+        cp = g_df[g_df["unit"] == "CP_MEUR"].pivot_table(
+            index=["time", "date"], columns="na_item", values="value", aggfunc="first"
+        ).sort_index()
+        pch = g_df[g_df["unit"] == pch_unit].pivot_table(
+            index=["time", "date"], columns="na_item", values="value", aggfunc="first"
+        ).sort_index()
+
+        if cp.empty or pch.empty or "B1GQ" not in cp.columns or "B1GQ" not in pch.columns:
+            continue
+
+        cp_lag = cp.shift(lag)
+        common_idx = cp_lag.index.intersection(pch.index)
+        if common_idx.empty:
+            continue
+
+        geo_name = str(g_df["geo_name"].iloc[0])
+        recs: list[dict] = []
+        for idx in common_idx:
+            time_str, dt_val = idx
+            gdp_cp_prev = cp_lag.loc[idx, "B1GQ"]
+            gdp_g = pch.loc[idx, "B1GQ"]
+            if pd.isna(gdp_cp_prev) or gdp_cp_prev <= 0 or pd.isna(gdp_g):
+                continue
+
+            comp_vals: dict[str, float] = {"B1GQ": float(gdp_g)}
+            for item in ("P31_S14_S15", "P3_S13", "P51G", "P6", "P7"):
+                if item in cp_lag.columns and item in pch.columns:
+                    x_cp = cp_lag.loc[idx, item]
+                    x_g = pch.loc[idx, item]
+                    if pd.notna(x_cp) and pd.notna(x_g):
+                        sign = -1.0 if item == "P7" else 1.0
+                        comp_vals[item] = sign * float((x_cp / gdp_cp_prev) * x_g)
+
+            if "P6" in comp_vals and "P7" in comp_vals:
+                comp_vals["P6X7"] = comp_vals["P6"] + comp_vals["P7"]
+
+            if all(k in comp_vals for k in ("P31_S14_S15", "P3_S13", "P51G", "P6X7")):
+                comp_vals["P52_P53"] = comp_vals["B1GQ"] - (
+                    comp_vals["P31_S14_S15"]
+                    + comp_vals["P3_S13"]
+                    + comp_vals["P51G"]
+                    + comp_vals["P6X7"]
+                )
+
+            for item, val in comp_vals.items():
+                recs.append(
+                    {
+                        "geo": g,
+                        "geo_name": geo_name,
+                        "time": time_str,
+                        "date": dt_val,
+                        "na_item": item,
+                        "item_name": GDP_ITEMS.get(item, item),
+                        "value": val,
+                        "contrib_source": f"Computed (CP_MEUR share × {pch_unit})",
+                    }
+                )
+        if recs:
+            out_frames.append(pd.DataFrame(recs))
+
+    if not out_frames:
+        return pd.DataFrame()
+    return (
+        pd.concat(out_frames, ignore_index=True)
+        .sort_values(["geo", "na_item", "date"])
+        .reset_index(drop=True)
+    )
 
 
 # ---------------------------------------------------------------------------

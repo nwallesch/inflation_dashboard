@@ -7,8 +7,11 @@ An interactive Python web dashboard built with **Streamlit** and **Plotly** that
 1. **📊 Inflation (HICP)** — `prc_hicp_minr` & `prc_hicp_iw`
    - Eurostat Euro-indicators release view (headline KPIs, component bar chart, Table 1 with item weights in ‰, Table 2 country comparison with `e` estimated flags).
    - Multi-country & component time-series trends (Annual, Monthly, 12-month moving average, Index `2025=100` / `2015=100`), COICOP 2018 divisions (`CP01`–`CP13`), weighted percentage-point contributions, country rankings, momentum scatter plot, and heatmap.
-2. **🏛️ GDP & Growth** — `namq_10_gdp`
-   - Seasonally & calendar adjusted (`SCA`) quarterly Real GDP growth (YoY & QoQ), expenditure components (Household Consumption, Government Consumption, Investment/GFCF, Exports, Imports), GDP Deflator, and official Eurostat percentage-point growth contributions (`CON_PPCH_SM` / `CON_PPCH_PRE`).
+2. **🏛️ GDP & Growth** — `namq_10_gdp`, `nasa_10_nf_tr`, `gov_10a_main`, & `gov_10dd_edpt1`
+   - Seasonally & calendar adjusted (`SCA`) quarterly Real GDP growth (YoY & QoQ), expenditure components (Household Consumption, Government Consumption, Investment/GFCF, Inventories `P52_P53`, Exports, Imports), and GDP Deflator.
+   - **Contributions to GDP Growth:** Dedicated YoY & QoQ percentage-point decomposition using official Eurostat contributions (`CON_PPCH_SM` / `CON_PPCH_PRE`) with automatic lagged nominal-share × real-growth fallback for countries that omit official contributions (e.g., Germany `DE`, Netherlands `NL`), plus a toggle between Net Exports (`P6X7`) and gross Exports/Imports (`P6`/`P7`).
+   - **Sectoral & Financial Balances (Godley Identity):** Annual net lending/borrowing (`B9` in `% of GDP`) from `nasa_10_nf_tr` verifying Private (`S11` + `S12` + `S14_S15`) + General Government (`S13`) + Rest of World (`S2`) = `0`, with 3-sector and 5-sector stacked decompositions and cross-country comparison.
+   - **Fiscal Balances & Public Debt:** General Government (`S13`) fiscal balance (`B9`), primary balance (`B9 + D41PAY`), interest expenditure (`D41PAY`), revenue vs. expenditure (`TR` / `TE`), public investment (`P51G`), and Maastricht gross debt (`GD`) with 3% deficit / 60% debt reference bands.
    - Country rankings, YoY vs. QoQ momentum scatter plot, and Country × Quarter heatmap.
 3. **💼 Wages & Labour Costs** — `lc_lci_r2_q` + `prc_hicp_minr`
    - Quarterly Wages & Salaries (`D11`), Total Labour Cost (`D1_D4_MD5`), and Non-Wage Labour Costs (`D12_D4_MD5`) across NACE Rev. 2 economic sectors (`B-S`, `B-N`, `B-E`, `C`, `F`, `G-N`, `O-S`).
@@ -79,5 +82,7 @@ inflation_dashboard/
 | Corporate profit share (sector accounts) | [`nasq_10_ki`](https://ec.europa.eu/eurostat/databrowser/view/nasq_10_ki/default/table?lang=en) | Quarterly |
 | Industry accounts by NACE A*64 | [`nama_10_a64`](https://ec.europa.eu/eurostat/databrowser/view/nama_10_a64/default/table?lang=en) | Annual |
 | Industry employment by NACE A*64 | [`nama_10_a64_e`](https://ec.europa.eu/eurostat/databrowser/view/nama_10_a64_e/default/table?lang=en) | Annual |
-| Non-financial sector transactions (`S11`) | [`nasa_10_nf_tr`](https://ec.europa.eu/eurostat/databrowser/view/nasa_10_nf_tr/default/table?lang=en) | Annual |
+| Non-financial sector accounts (`S11` markups & Godley sectoral balances `B9`) | [`nasa_10_nf_tr`](https://ec.europa.eu/eurostat/databrowser/view/nasa_10_nf_tr/default/table?lang=en) | Annual |
+| General government revenue, expenditure & fiscal balance (`S13`) | [`gov_10a_main`](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en) | Annual |
+| General government Maastricht gross debt (`GD`, `% of GDP`) | [`gov_10dd_edpt1`](https://ec.europa.eu/eurostat/databrowser/view/gov_10dd_edpt1/default/table?lang=en) | Annual |
 | Unemployment rates (total & youth) | [`une_rt_m`](https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table?lang=en) | Monthly |

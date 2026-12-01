@@ -1,28 +1,44 @@
-"""GDP & Economic Growth section view (Eurostat ``namq_10_gdp``)."""
+"""GDP, Growth Contributions, Sectoral Financial Balances & Fiscal Accounts view.
+
+Combines four Eurostat datasets:
+- ``namq_10_gdp``: Quarterly real GDP growth, expenditure components, and YoY/QoQ growth contributions
+- ``nasa_10_nf_tr``: Annual institutional sectoral financial balances (``B9`` as ``% of GDP``, Wynne Godley identity)
+- ``gov_10a_main``: General government fiscal balance (``B9``), revenue (``TR``), expenditure (``TE``),
+  interest (``D41PAY`` → primary balance), and public investment (``P51G``)
+- ``gov_10dd_edpt1``: Government consolidated gross debt (Maastricht debt ``GD``, ``% of GDP``)
+"""
 
 from __future__ import annotations
 
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 from eurostat_client import (
-    GDP_CONTRIBUTION_UNITS,
+    GDP_EXPENDITURE_CONTRIB_GROSS_TRADE,
     GDP_EXPENDITURE_CONTRIB_ITEMS,
     GDP_ITEMS,
     GDP_UNITS,
     GEO_LABELS,
     build_quarterly_table,
+    compute_gdp_growth_contributions,
     format_rate,
     month_to_quarter,
 )
 from views.shared import (
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
+    EUROSTAT_GREEN,
+    EUROSTAT_ORANGE,
     EUROSTAT_RED,
+    EUROSTAT_TEAL,
     GDP_CONTRIB_COLORS,
+    SECTORAL_BALANCE_COLORS,
+    cached_fiscal_accounts,
     cached_gdp_data,
+    cached_sectoral_balances,
     format_updated,
     prev_quarter_str,
     render_banner,
@@ -66,37 +82,58 @@ def render_gdp_section(
     start_month: str,
     end_month: str,
 ) -> None:
-    """Render the quarterly GDP & Economic Growth section."""
+    """Render the quarterly GDP, Contributions, Sectoral Balances & Fiscal section."""
     with st.sidebar:
         st.divider()
-        st.subheader("GDP Options")
+        st.subheader("GDP & Balances Options")
         gdp_unit = st.selectbox(
-            "Primary GDP metric (charts)",
+            "Primary GDP metric (trend/ranking)",
             options=list(GDP_UNITS.keys()),
             index=0,
             format_func=lambda u: GDP_UNITS[u],
             key="gdp_unit",
         )
-        contrib_mode = st.selectbox(
-            "Growth contribution basis",
-            options=list(GDP_CONTRIBUTION_UNITS.keys()),
-            index=0,
-            format_func=lambda u: GDP_CONTRIBUTION_UNITS[u],
-            key="gdp_contrib_unit",
+        contrib_basis = st.radio(
+            "GDP contributions basis",
+            options=["YoY", "QoQ"],
+            horizontal=True,
+            key="gdp_contrib_basis",
+        )
+        split_trade_contrib = st.checkbox(
+            "Split Net Exports into Exports & Imports",
+            value=False,
+            key="gdp_split_trade",
+        )
+        balances_since_year = st.slider(
+            "Sectoral / Fiscal history start year",
+            min_value=1999,
+            max_value=2022,
+            value=2008,
+            step=1,
+            key="gdp_bal_since_yr",
         )
 
     since_q = month_to_quarter(start_month)
     until_q = month_to_quarter(end_month)
-    # Ensure at least 6 quarters of history for tables even when a short window is selected
+    # Fetch 4 extra quarters before since_q so lagged YoY nominal shares work for DE/NL fallback
+    start_p = pd.Period(since_q.replace("-", ""), freq="Q") - 4
     end_p = pd.Period(until_q.replace("-", ""), freq="Q")
-    min_table_p = end_p - 6
-    fetch_since_q = min(since_q, f"{min_table_p.year}-Q{min_table_p.quarter}")
+    min_table_p = min(start_p, end_p - 6)
+    fetch_since_q = f"{min_table_p.year}-Q{min_table_p.quarter}"
 
     query_geos = tuple(dict.fromkeys([focus_geo, *selected_geos]))
     query_items = tuple(GDP_ITEMS.keys())
     query_units = tuple(
         dict.fromkeys(
-            ["CLV_PCH_SM", "CLV_PCH_PRE", "PD_PCH_SM_EUR", gdp_unit, contrib_mode]
+            [
+                "CLV_PCH_SM",
+                "CLV_PCH_PRE",
+                "CP_MEUR",
+                "PD_PCH_SM_EUR",
+                "CON_PPCH_SM",
+                "CON_PPCH_PRE",
+                gdp_unit,
+            ]
         )
     )
 
@@ -108,8 +145,10 @@ def render_gdp_section(
             since_quarter=fetch_since_q,
             until_quarter=until_q,
         )
+        sec_bal_res = cached_sectoral_balances(geos=query_geos, since_year=1999)
+        fiscal_res, debt_res = cached_fiscal_accounts(geos=query_geos, since_year=1999)
     except Exception as exc:
-        st.error(f"Error fetching GDP data from Eurostat API: {exc}")
+        st.error(f"Error fetching GDP, sectoral balances, or fiscal data from Eurostat API: {exc}")
         return
 
     gdp_all = gdp_res.data
@@ -118,6 +157,8 @@ def render_gdp_section(
         return
 
     gdp_df = gdp_all[(gdp_all["time"] >= since_q) & (gdp_all["time"] <= until_q)].copy()
+    sec_bal_all = sec_bal_res.data
+    fiscal_all = fiscal_res.data
 
     focus_gdp = gdp_all[
         (gdp_all["geo"] == focus_geo)
@@ -128,8 +169,8 @@ def render_gdp_section(
     prev_q = prev_quarter_str(ref_q)
 
     focus_label = GEO_LABELS.get(focus_geo, focus_geo)
-    yoy_val, yoy_flag = _get_gdp_point(gdp_all, focus_geo, "B1GQ", "CLV_PCH_SM", ref_q)
-    qoq_val, qoq_flag = _get_gdp_point(gdp_all, focus_geo, "B1GQ", "CLV_PCH_PRE", ref_q)
+    yoy_val, _ = _get_gdp_point(gdp_all, focus_geo, "B1GQ", "CLV_PCH_SM", ref_q)
+    qoq_val, _ = _get_gdp_point(gdp_all, focus_geo, "B1GQ", "CLV_PCH_PRE", ref_q)
     prev_yoy, _ = _get_gdp_point(gdp_all, focus_geo, "B1GQ", "CLV_PCH_SM", prev_q)
 
     if yoy_val is not None:
@@ -150,28 +191,41 @@ def render_gdp_section(
             f"<strong>{yoy_val:+.1f}% YoY</strong>{qoq_part} in {ref_q}{prev_part}."
         )
     else:
-        headline = f"Eurostat Quarterly GDP & National Accounts — {focus_label}"
+        headline = f"Eurostat Quarterly GDP, Contributions & Sectoral Balances — {focus_label}"
         sub_html = f"Selected window: {since_q} to {until_q}."
 
     render_banner(
         kicker=(
-            f"Eurostat Quarterly National Accounts (namq_10_gdp) &nbsp;•&nbsp; {ref_q} "
+            f"Eurostat National, Sector & Fiscal Accounts &nbsp;•&nbsp; GDP: {ref_q} "
             f"&nbsp;•&nbsp; API Updated: {format_updated(gdp_res.updated)}"
         ),
         headline=headline,
         subtitle_html=sub_html,
     )
 
-    tab_overview, tab_trends, tab_ranking, tab_data = st.tabs(
+    (
+        tab_overview,
+        tab_contrib,
+        tab_sectoral,
+        tab_fiscal,
+        tab_trends,
+        tab_ranking,
+        tab_data,
+    ) = st.tabs(
         [
             "📋 GDP Release View",
-            "📈 Growth Trends & Contributions",
-            "🌍 Country Ranking & Heatmap",
-            "🔍 Raw Data & API Explorer",
+            "🧩 Contributions to GDP Growth",
+            "⚖️ Sectoral & Financial Balances",
+            "🏛️ Fiscal Balances & Debt",
+            "📈 Growth Trends",
+            "🌍 Ranking & Heatmap",
+            "🔍 Raw Data & APIs",
         ]
     )
 
-    # --- TAB 1: GDP RELEASE VIEW ---
+    # =========================================================================
+    # TAB 1: GDP RELEASE VIEW
+    # =========================================================================
     with tab_overview:
         kpi_cols = st.columns(5)
         kpi_defs = [
@@ -197,7 +251,6 @@ def render_gdp_section(
 
         st.divider()
 
-        # Expenditure components horizontal bar chart (YoY) — use latest quarter where breakdown is published
         comp_sub = gdp_all[
             (gdp_all["geo"] == focus_geo)
             & (gdp_all["na_item"].isin(["P31_S14_S15", "P51G", "P6"]))
@@ -313,7 +366,633 @@ def render_gdp_section(
                 width="stretch",
             )
 
-    # --- TAB 2: GROWTH TRENDS & CONTRIBUTIONS ---
+    # =========================================================================
+    # TAB 2: CONTRIBUTIONS TO GDP GROWTH (ALL COUNTRIES INCL. DE & NL)
+    # =========================================================================
+    with tab_contrib:
+        contrib_all = compute_gdp_growth_contributions(
+            gdp_df=gdp_all, geos=list(query_geos), basis=contrib_basis
+        )
+        contrib_win = (
+            contrib_all[
+                (contrib_all["time"] >= since_q) & (contrib_all["time"] <= until_q)
+            ].copy()
+            if not contrib_all.empty
+            else pd.DataFrame()
+        )
+        contrib_items = (
+            GDP_EXPENDITURE_CONTRIB_GROSS_TRADE
+            if split_trade_contrib
+            else GDP_EXPENDITURE_CONTRIB_ITEMS
+        )
+
+        st.subheader(
+            f"Expenditure Contributions to Real GDP Growth — {focus_label} ({contrib_basis}, percentage points)"
+        )
+        f_con = (
+            contrib_win[contrib_win["geo"] == focus_geo].sort_values("date")
+            if not contrib_win.empty
+            else pd.DataFrame()
+        )
+
+        if not f_con.empty:
+            src_lbl = str(f_con["contrib_source"].iloc[0])
+            # KPI strip for latest available contribution quarter
+            f_comp_q = f_con[f_con["na_item"].isin(["P31_S14_S15", "P3_S13", "P51G"])]
+            latest_cq = str(f_comp_q["time"].max()) if not f_comp_q.empty else ref_q
+            cq_map = (
+                f_con[f_con["time"] == latest_cq]
+                .set_index("na_item")["value"]
+                .to_dict()
+            )
+            ck1, ck2, ck3, ck4, ck5, ck6 = st.columns(6)
+            for col, (lbl, code) in zip(
+                [ck1, ck2, ck3, ck4, ck5, ck6],
+                [
+                    (f"Real GDP ({latest_cq})", "B1GQ"),
+                    ("Households", "P31_S14_S15"),
+                    ("Government", "P3_S13"),
+                    ("Investment", "P51G"),
+                    ("Inventories", "P52_P53"),
+                    ("Net Exports", "P6X7"),
+                ],
+            ):
+                v = cq_map.get(code)
+                unit_s = "%" if code == "B1GQ" else " pp"
+                col.metric(label=lbl, value=f"{v:+.2f}{unit_s}" if v is not None else "—")
+
+            fig_c = go.Figure()
+            for item_code in contrib_items:
+                sub_c = f_con[f_con["na_item"] == item_code]
+                if not sub_c.empty:
+                    fig_c.add_trace(
+                        go.Bar(
+                            x=sub_c["time"],
+                            y=sub_c["value"],
+                            name=GDP_ITEMS[item_code],
+                            marker_color=GDP_CONTRIB_COLORS.get(item_code, EUROSTAT_BLUE),
+                            hovertemplate=(
+                                f"<b>{GDP_ITEMS[item_code]}</b><br>"
+                                f"{contrib_basis} contribution: %{{y:+.2f}} pp<extra></extra>"
+                            ),
+                        )
+                    )
+            hl = f_con[f_con["na_item"] == "B1GQ"]
+            if not hl.empty:
+                fig_c.add_trace(
+                    go.Scatter(
+                        x=hl["time"],
+                        y=hl["value"],
+                        name=f"Real GDP growth ({contrib_basis} %)",
+                        mode="lines+markers",
+                        line=dict(color="#1B2330", width=2.6),
+                        marker=dict(size=6),
+                        hovertemplate=f"<b>Real GDP ({contrib_basis})</b><br>%{{y:+.2f}}%<extra></extra>",
+                    )
+                )
+            fig_c.add_hline(y=0, line_color="#555555", line_width=1)
+            fig_c.update_layout(
+                barmode="relative",
+                hovermode="x unified",
+                yaxis_title=f"Percentage points (pp) / Real GDP {contrib_basis} (%)",
+                xaxis_title="Quarter",
+                height=450,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                margin=dict(l=10, r=20, t=55, b=30),
+            )
+            st.plotly_chart(fig_c, width="stretch")
+            st.caption(
+                f"Source for {focus_label}: **{src_lbl}**. "
+                "When Eurostat omits pre-computed `CON_PPCH_*` (e.g. Germany, Netherlands), contributions are computed from lagged nominal GDP shares × real component growth (`P52_P53` absorbs inventories & chain-linking residual)."
+            )
+
+            st.divider()
+
+            # Cross-country GDP contributions comparison for selected quarter
+            st.subheader(f"Cross-Country Contributions to Real GDP Growth ({contrib_basis}, pp)")
+            avail_c_qs = sorted(
+                contrib_win[contrib_win["na_item"] == "P31_S14_S15"]["time"].unique().tolist()
+            )
+            if avail_c_qs:
+                sel_cq = st.selectbox(
+                    "Quarter for cross-country growth contributions",
+                    options=avail_c_qs,
+                    index=len(avail_c_qs) - 1,
+                    key="gdp_contrib_cross_q",
+                )
+                cc_sub = contrib_win[
+                    (contrib_win["geo"].isin(selected_geos))
+                    & (contrib_win["time"] == sel_cq)
+                ]
+                if not cc_sub.empty:
+                    gdp_order = (
+                        cc_sub[cc_sub["na_item"] == "B1GQ"]
+                        .sort_values("value", ascending=True)["geo_name"]
+                        .tolist()
+                    )
+                    fig_cc = go.Figure()
+                    for item_code in contrib_items:
+                        s_i = cc_sub[cc_sub["na_item"] == item_code]
+                        if not s_i.empty:
+                            fig_cc.add_trace(
+                                go.Bar(
+                                    y=s_i["geo_name"],
+                                    x=s_i["value"],
+                                    name=GDP_ITEMS[item_code],
+                                    orientation="h",
+                                    marker_color=GDP_CONTRIB_COLORS.get(item_code, EUROSTAT_BLUE),
+                                    hovertemplate=(
+                                        f"<b>%{{y}}</b> — {GDP_ITEMS[item_code]}<br>"
+                                        "Contribution: %{x:+.2f} pp<extra></extra>"
+                                    ),
+                                )
+                            )
+                    s_tot = cc_sub[cc_sub["na_item"] == "B1GQ"]
+                    if not s_tot.empty:
+                        fig_cc.add_trace(
+                            go.Scatter(
+                                y=s_tot["geo_name"],
+                                x=s_tot["value"],
+                                name=f"Real GDP ({contrib_basis} %)",
+                                mode="markers",
+                                marker=dict(color="#1B2330", size=9, symbol="diamond"),
+                                hovertemplate="<b>%{y}</b><br>Real GDP: %{x:+.2f}%<extra></extra>",
+                            )
+                        )
+                    fig_cc.add_vline(x=0, line_color="#555555", line_width=1)
+                    fig_cc.update_layout(
+                        barmode="relative",
+                        xaxis_title=f"Contribution to {contrib_basis} Real GDP growth (pp)",
+                        yaxis_title="",
+                        yaxis=dict(
+                            automargin=True,
+                            categoryorder="array",
+                            categoryarray=gdp_order,
+                        ),
+                        height=max(380, len(gdp_order) * 28 + 110),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                    )
+                    st.plotly_chart(fig_cc, width="stretch")
+
+            # Contributions summary table for focus_geo
+            st.subheader(f"Table — {focus_label} Growth Contributions Over Recent Quarters ({contrib_basis}, pp)")
+            piv_c = f_con.pivot_table(
+                index="na_item", columns="time", values="value", aggfunc="first"
+            )
+            recent_cols = sorted(piv_c.columns)[-8:]
+            row_seq = [c for c in ["B1GQ", *contrib_items] if c in piv_c.index]
+            tbl_c = piv_c.loc[row_seq, recent_cols].copy()
+            tbl_c.index = [GDP_ITEMS.get(i, i) for i in tbl_c.index]
+            tbl_c = tbl_c.map(lambda v: f"{v:+.2f}" if pd.notna(v) else "—").reset_index()
+            tbl_c = tbl_c.rename(columns={"index": "Component"})
+            st.dataframe(tbl_c, width="stretch", hide_index=True)
+            st.download_button(
+                "⬇️ Download GDP Contributions Table (CSV)",
+                data=tbl_c.to_csv(index=False).encode("utf-8"),
+                file_name=f"gdp_contributions_{focus_geo}_{contrib_basis}_{latest_cq}.csv",
+                mime="text/csv",
+            )
+        else:
+            st.info("No expenditure growth contribution data available for this selection.")
+
+    # =========================================================================
+    # TAB 3: SECTORAL & FINANCIAL BALANCES (WYNNE GODLEY IDENTITY)
+    # =========================================================================
+    with tab_sectoral:
+        st.subheader(f"Sectoral Financial Balances — {focus_label} (% of GDP, Annual)")
+        st.caption(
+            "Wynne Godley's sectoral balances accounting identity (ESA 2010 `B9 / B1GQ`, `nasa_10_nf_tr`): "
+            "**Private Sector (`S11 + S12 + S14_S15`) + General Government (`S13`) + Rest of the World (`S2`) ≡ 0**. "
+            "Note: Rest of the World balance (`S2`) equals **minus** the domestic external (current + capital account) balance (`−S1`)."
+        )
+
+        if not sec_bal_all.empty:
+            sec_win = sec_bal_all[sec_bal_all["year"] >= balances_since_year].copy()
+            f_sb = sec_win[sec_win["geo"] == focus_geo].sort_values("year")
+
+            if not f_sb.empty:
+                lat_sb = f_sb.iloc[-1]
+                lat_yr = int(lat_sb["year"])
+                sk1, sk2, sk3, sk4 = st.columns(4)
+                sk1.metric(
+                    label=f"Private Sector Balance ({lat_yr})",
+                    value=f"{lat_sb['private_pct']:+.2f}%",
+                    delta=f"HH: {lat_sb['S14_S15_pct']:+.1f}% | NFC: {lat_sb['S11_pct']:+.1f}% | FC: {lat_sb['S12_pct']:+.1f}%"
+                    if pd.notna(lat_sb["S14_S15_pct"])
+                    else None,
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+                sk2.metric(
+                    label=f"Government / Fiscal Balance ({lat_yr})",
+                    value=f"{lat_sb['gov_pct']:+.2f}%",
+                    delta="S13 Net lending (+) / borrowing (−)",
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+                sk3.metric(
+                    label=f"Rest of the World Balance ({lat_yr})",
+                    value=f"{lat_sb['row_pct']:+.2f}%",
+                    delta=f"Domestic External Balance (S1): {lat_sb['external_pct']:+.2f}%",
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+                res_v = lat_sb["godley_residual_pct"]
+                sk4.metric(
+                    label="Godley Identity Sum",
+                    value=f"{res_v:+.3f}%" if pd.notna(res_v) else "—",
+                    delta="Private + Gov + RoW ≡ 0.00%",
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+
+                sb_view = st.radio(
+                    "Sectoral breakdown",
+                    options=[
+                        "3-Sector Godley View (Private, Government, Rest of World)",
+                        "5-Sector Disaggregated View (Households, NFC, FC, Gov, RoW)",
+                    ],
+                    horizontal=True,
+                    key="gdp_sb_view",
+                )
+
+                fig_sb = go.Figure()
+                if sb_view.startswith("3-Sector"):
+                    series_specs = [
+                        ("private_pct", "Private Sector (S11 + S12 + S14_S15)", SECTORAL_BALANCE_COLORS["private_pct"]),
+                        ("gov_pct", "General Government / Fiscal (S13)", SECTORAL_BALANCE_COLORS["gov_pct"]),
+                        ("row_pct", "Rest of the World (S2 = −External Balance)", SECTORAL_BALANCE_COLORS["row_pct"]),
+                    ]
+                else:
+                    series_specs = [
+                        ("S14_S15_pct", "Households & NPISH (S14_S15)", SECTORAL_BALANCE_COLORS["S14_S15_pct"]),
+                        ("S11_pct", "Non-Financial Corporations (S11)", SECTORAL_BALANCE_COLORS["S11_pct"]),
+                        ("S12_pct", "Financial Corporations (S12)", SECTORAL_BALANCE_COLORS["S12_pct"]),
+                        ("S13_pct", "General Government (S13)", SECTORAL_BALANCE_COLORS["S13_pct"]),
+                        ("S2_pct", "Rest of the World (S2)", SECTORAL_BALANCE_COLORS["S2_pct"]),
+                    ]
+
+                for col_k, name, color in series_specs:
+                    fig_sb.add_trace(
+                        go.Bar(
+                            x=f_sb["year"],
+                            y=f_sb[col_k],
+                            name=name,
+                            marker_color=color,
+                            hovertemplate=f"<b>{name}</b><br>Year: %{{x}}<br>% of GDP: %{{y:+.2f}}%<extra></extra>",
+                        )
+                    )
+
+                fig_sb.add_trace(
+                    go.Scatter(
+                        x=f_sb["year"],
+                        y=f_sb["external_pct"],
+                        name="Domestic External Balance (S1 = −S2)",
+                        mode="lines+markers",
+                        line=dict(color="#1B2330", width=2.2, dash="dot"),
+                        marker=dict(size=5),
+                        hovertemplate="<b>External Balance (S1)</b><br>Year: %{x}<br>% of GDP: %{y:+.2f}%<extra></extra>",
+                    )
+                )
+                fig_sb.add_hline(y=0, line_color="#444444", line_width=1.2)
+                fig_sb.update_layout(
+                    barmode="relative",
+                    hovermode="x unified",
+                    title=f"{focus_label}: Sectoral Financial Balances ({int(f_sb['year'].min())}–{lat_yr}, % of GDP)",
+                    xaxis_title="Year",
+                    yaxis_title="Net lending (+) / Net borrowing (−), % of GDP",
+                    height=460,
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                    margin=dict(l=10, r=20, t=60, b=30),
+                )
+                st.plotly_chart(fig_sb, width="stretch")
+
+                st.divider()
+
+                # Cross-country sectoral balances snapshot
+                avail_sb_yrs = sorted(sec_win["year"].unique().tolist())
+                sel_sb_yr = st.selectbox(
+                    "Year for cross-country sectoral balances comparison",
+                    options=avail_sb_yrs,
+                    index=len(avail_sb_yrs) - 1,
+                    key="gdp_sb_cross_yr",
+                )
+                sb_snap = sec_win[
+                    (sec_win["geo"].isin(selected_geos)) & (sec_win["year"] == sel_sb_yr)
+                ].sort_values("external_pct", ascending=True)
+
+                if not sb_snap.empty:
+                    fig_sbc = go.Figure()
+                    for col_k, name, color in [
+                        ("private_pct", "Private Sector", SECTORAL_BALANCE_COLORS["private_pct"]),
+                        ("gov_pct", "General Government (S13)", SECTORAL_BALANCE_COLORS["gov_pct"]),
+                        ("row_pct", "Rest of the World (S2)", SECTORAL_BALANCE_COLORS["row_pct"]),
+                    ]:
+                        fig_sbc.add_trace(
+                            go.Bar(
+                                y=sb_snap["geo_name"],
+                                x=sb_snap[col_k],
+                                name=name,
+                                orientation="h",
+                                marker_color=color,
+                                hovertemplate=f"<b>%{{y}}</b> — {name}<br>% of GDP: %{{x:+.2f}}%<extra></extra>",
+                            )
+                        )
+                    fig_sbc.add_vline(x=0, line_color="#444444", line_width=1.2)
+                    fig_sbc.update_layout(
+                        barmode="relative",
+                        title=f"Cross-Country Sectoral Financial Balances ({sel_sb_yr}, % of GDP, sorted by External Balance)",
+                        xaxis_title="Net lending (+) / Net borrowing (−), % of GDP",
+                        yaxis_title="",
+                        yaxis=dict(automargin=True),
+                        height=max(380, len(sb_snap) * 28 + 110),
+                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                    )
+                    st.plotly_chart(fig_sbc, width="stretch")
+
+                # Focus country sectoral balances table + CSV
+                st.subheader(f"Table — {focus_label} Sectoral Balances (% of GDP)")
+                sb_tbl = f_sb[
+                    [
+                        "year",
+                        "private_pct",
+                        "S14_S15_pct",
+                        "S11_pct",
+                        "S12_pct",
+                        "gov_pct",
+                        "row_pct",
+                        "external_pct",
+                    ]
+                ].sort_values("year", ascending=False).rename(
+                    columns={
+                        "year": "Year",
+                        "private_pct": "Private Total (%)",
+                        "S14_S15_pct": "Households S14_S15 (%)",
+                        "S11_pct": "Non-Fin. Corp. S11 (%)",
+                        "S12_pct": "Fin. Corp. S12 (%)",
+                        "gov_pct": "Government S13 (%)",
+                        "row_pct": "Rest of World S2 (%)",
+                        "external_pct": "External Balance S1 (%)",
+                    }
+                )
+                for col_f in sb_tbl.columns[1:]:
+                    sb_tbl[col_f] = sb_tbl[col_f].map(lambda v: f"{v:+.2f}" if pd.notna(v) else "—")
+                st.dataframe(sb_tbl, width="stretch", hide_index=True)
+                st.download_button(
+                    "⬇️ Download Sectoral Balances (CSV)",
+                    data=f_sb.to_csv(index=False).encode("utf-8"),
+                    file_name=f"sectoral_balances_{focus_geo}.csv",
+                    mime="text/csv",
+                )
+            else:
+                st.info(f"No sectoral balance series available for {focus_label}.")
+        else:
+            st.info("Eurostat returned no sectoral balances for this selection.")
+
+    # =========================================================================
+    # TAB 4: FISCAL BALANCES & PUBLIC DEBT
+    # =========================================================================
+    with tab_fiscal:
+        st.subheader(f"General Government Fiscal Balance & Public Debt — {focus_label} (% of GDP)")
+        if not fiscal_all.empty:
+            fisc_win = fiscal_all[fiscal_all["year"] >= balances_since_year].copy()
+            f_fisc = fisc_win[fisc_win["geo"] == focus_geo].sort_values("year")
+
+            if not f_fisc.empty:
+                lat_f = f_fisc.iloc[-1]
+                f_yr = int(lat_f["year"])
+                fk1, fk2, fk3, fk4 = st.columns(4)
+                fk1.metric(
+                    label=f"Fiscal Balance B9 ({f_yr})",
+                    value=f"{lat_f['B9']:+.1f}%" if pd.notna(lat_f["B9"]) else "—",
+                    delta="EU SGP deficit benchmark: −3.0%",
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+                fk2.metric(
+                    label=f"Primary Balance ({f_yr})",
+                    value=f"{lat_f['primary_balance']:+.1f}%"
+                    if pd.notna(lat_f["primary_balance"])
+                    else "—",
+                    delta=f"Interest burden (D41): {lat_f['D41PAY']:.1f}% of GDP"
+                    if pd.notna(lat_f["D41PAY"])
+                    else None,
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+                fk3.metric(
+                    label=f"Public Debt GD ({f_yr})",
+                    value=f"{lat_f['GD']:.1f}%" if pd.notna(lat_f["GD"]) else "—",
+                    delta="EU SGP debt benchmark: 60.0%",
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+                fk4.metric(
+                    label=f"Gov. Revenue / Expenditure ({f_yr})",
+                    value=(
+                        f"{lat_f['TR']:.1f}% / {lat_f['TE']:.1f}%"
+                        if (pd.notna(lat_f["TR"]) and pd.notna(lat_f["TE"]))
+                        else "—"
+                    ),
+                    delta=f"Public investment (P51G): {lat_f['P51G']:.1f}%"
+                    if pd.notna(lat_f["P51G"])
+                    else None,
+                    delta_color="off",
+                    delta_arrow="off",
+                )
+
+                # Chart 1: Headline Fiscal Balance vs Primary Balance + -3% Maastricht line
+                fig_fb = go.Figure()
+                bar_cols = [
+                    EUROSTAT_GREEN if (pd.notna(v) and v >= 0) else EUROSTAT_RED
+                    for v in f_fisc["B9"]
+                ]
+                fig_fb.add_trace(
+                    go.Bar(
+                        x=f_fisc["year"],
+                        y=f_fisc["B9"],
+                        name="Headline Fiscal Balance (B9, % of GDP)",
+                        marker_color=bar_cols,
+                        opacity=0.82,
+                        hovertemplate="<b>Fiscal Balance (B9)</b><br>Year: %{x}<br>%{y:+.1f}% of GDP<extra></extra>",
+                    )
+                )
+                fig_fb.add_trace(
+                    go.Scatter(
+                        x=f_fisc["year"],
+                        y=f_fisc["primary_balance"],
+                        name="Primary Balance (B9 + Interest, % of GDP)",
+                        mode="lines+markers",
+                        line=dict(color=EUROSTAT_BLUE, width=2.6),
+                        marker=dict(size=6),
+                        hovertemplate="<b>Primary Balance</b><br>Year: %{x}<br>%{y:+.1f}% of GDP<extra></extra>",
+                    )
+                )
+                fig_fb.add_hline(y=0, line_color="#444444", line_width=1)
+                fig_fb.add_hline(
+                    y=-3.0,
+                    line_dash="dash",
+                    line_color="#555555",
+                    annotation_text="−3.0% EU SGP Threshold",
+                    annotation_position="bottom right",
+                )
+                fig_fb.update_layout(
+                    title=f"{focus_label}: Headline vs. Primary Fiscal Balance ({int(f_fisc['year'].min())}–{f_yr}, % of GDP)",
+                    xaxis_title="Year",
+                    yaxis_title="% of GDP",
+                    hovermode="x unified",
+                    height=410,
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                )
+                st.plotly_chart(fig_fb, width="stretch")
+
+                # Chart 2: Dual Panel — Revenue vs Expenditure & Maastricht Public Debt
+                fig_f2 = make_subplots(
+                    rows=1,
+                    cols=2,
+                    subplot_titles=(
+                        f"Gov. Revenue vs. Expenditure ({focus_label}, % GDP)",
+                        f"Maastricht Public Gross Debt ({focus_label}, % GDP)",
+                    ),
+                    horizontal_spacing=0.10,
+                )
+                fig_f2.add_trace(
+                    go.Scatter(
+                        x=f_fisc["year"],
+                        y=f_fisc["TR"],
+                        name="Total Revenue (TR)",
+                        mode="lines+markers",
+                        line=dict(color=EUROSTAT_GREEN, width=2.4),
+                    ),
+                    row=1,
+                    col=1,
+                )
+                fig_f2.add_trace(
+                    go.Scatter(
+                        x=f_fisc["year"],
+                        y=f_fisc["TE"],
+                        name="Total Expenditure (TE)",
+                        mode="lines+markers",
+                        line=dict(color=EUROSTAT_RED, width=2.4),
+                    ),
+                    row=1,
+                    col=1,
+                )
+                fig_f2.add_trace(
+                    go.Scatter(
+                        x=f_fisc["year"],
+                        y=f_fisc["GD"],
+                        name="Gross Public Debt (GD)",
+                        mode="lines+markers",
+                        fill="tozeroy",
+                        fillcolor="rgba(14, 71, 203, 0.12)",
+                        line=dict(color=EUROSTAT_BLUE, width=2.6),
+                    ),
+                    row=1,
+                    col=2,
+                )
+                fig_f2.add_hline(
+                    y=60.0,
+                    line_dash="dash",
+                    line_color="#555555",
+                    annotation_text="60% SGP",
+                    row=1,
+                    col=2,
+                )
+                fig_f2.update_layout(
+                    height=380,
+                    hovermode="x unified",
+                    legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="left", x=0),
+                    margin=dict(l=10, r=20, t=45, b=70),
+                )
+                st.plotly_chart(fig_f2, width="stretch")
+
+                st.divider()
+
+                # Chart 3: Cross-Country Fiscal Quadrant (Fiscal Balance vs Public Debt)
+                avail_f_yrs = sorted(fisc_win["year"].unique().tolist())
+                sel_f_yr = st.selectbox(
+                    "Year for cross-country fiscal position comparison",
+                    options=avail_f_yrs,
+                    index=len(avail_f_yrs) - 1,
+                    key="gdp_fiscal_cross_yr",
+                )
+                f_snap = fisc_win[
+                    (fisc_win["geo"].isin(selected_geos)) & (fisc_win["year"] == sel_f_yr)
+                ].dropna(subset=["B9", "GD"])
+
+                if not f_snap.empty:
+                    f_snap = f_snap.copy()
+                    f_snap["Group"] = f_snap["geo"].map(
+                        lambda g: "Aggregate" if g in ("EA", "EA21", "EA20", "EU27_2020") else "Country"
+                    )
+                    fig_fq = px.scatter(
+                        f_snap,
+                        x="B9",
+                        y="GD",
+                        text="geo",
+                        color="Group",
+                        color_discrete_map={"Aggregate": EUROSTAT_GOLD, "Country": EUROSTAT_BLUE},
+                        hover_name="geo_name",
+                        hover_data=["primary_balance", "D41PAY", "TR", "TE", "P51G"],
+                        labels={
+                            "B9": "Fiscal Balance B9 (% of GDP)",
+                            "GD": "Public Gross Debt GD (% of GDP)",
+                        },
+                        title=f"European Fiscal Position Quadrant: Deficit vs. Debt ({sel_f_yr})",
+                    )
+                    fig_fq.update_traces(textposition="top center", marker=dict(size=12))
+                    fig_fq.add_vline(
+                        x=-3.0,
+                        line_dash="dash",
+                        line_color="#555555",
+                        annotation_text="−3.0% Deficit",
+                    )
+                    fig_fq.add_vline(x=0.0, line_dash="dot", line_color="#888888")
+                    fig_fq.add_hline(
+                        y=60.0,
+                        line_dash="dash",
+                        line_color="#555555",
+                        annotation_text="60% Debt",
+                    )
+                    fig_fq.update_layout(height=440)
+                    st.plotly_chart(fig_fq, width="stretch")
+
+                # Cross-country fiscal summary table + CSV
+                st.subheader(f"Table — Cross-Country Fiscal Summary ({sel_f_yr}, % of GDP)")
+                ft = fisc_win[
+                    (fisc_win["geo"].isin(selected_geos)) & (fisc_win["year"] == sel_f_yr)
+                ][
+                    ["geo_name", "B9", "primary_balance", "D41PAY", "TR", "TE", "P51G", "GD"]
+                ].sort_values("B9", ascending=False).rename(
+                    columns={
+                        "geo_name": "Country / Area",
+                        "B9": "Fiscal Balance (%)",
+                        "primary_balance": "Primary Balance (%)",
+                        "D41PAY": "Interest (%)",
+                        "TR": "Revenue (%)",
+                        "TE": "Expenditure (%)",
+                        "P51G": "Public Investment (%)",
+                        "GD": "Gross Debt (%)",
+                    }
+                )
+                for c in ft.columns[1:]:
+                    ft[c] = ft[c].map(lambda v: f"{v:.1f}" if pd.notna(v) else "—")
+                st.dataframe(ft, width="stretch", hide_index=True)
+                st.download_button(
+                    "⬇️ Download Fiscal Summary Table (CSV)",
+                    data=ft.to_csv(index=False).encode("utf-8"),
+                    file_name=f"fiscal_summary_{sel_f_yr}.csv",
+                    mime="text/csv",
+                )
+            else:
+                st.info(f"No fiscal accounts available for {focus_label}.")
+        else:
+            st.info("Eurostat returned no government fiscal accounts for this selection.")
+
+    # =========================================================================
+    # TAB 5: GROWTH TRENDS
+    # =========================================================================
     with tab_trends:
         unit_label = GDP_UNITS[gdp_unit]
         st.subheader(f"Country GDP Trends — {unit_label}")
@@ -348,73 +1027,9 @@ def render_gdp_section(
         else:
             st.info("No GDP time-series data available for the selected countries and metric.")
 
-        st.divider()
-
-        # Official Eurostat Expenditure Contributions to GDP Growth
-        st.subheader(
-            f"Expenditure Contributions to Real GDP Growth — {focus_label} "
-            f"({'YoY' if contrib_mode == 'CON_PPCH_SM' else 'QoQ'}, percentage points)"
-        )
-        contrib_df = gdp_df[
-            (gdp_df["geo"] == focus_geo)
-            & (gdp_df["unit"] == contrib_mode)
-            & (gdp_df["na_item"].isin(GDP_EXPENDITURE_CONTRIB_ITEMS))
-        ].sort_values("date")
-
-        headline_unit = "CLV_PCH_SM" if contrib_mode == "CON_PPCH_SM" else "CLV_PCH_PRE"
-        headline_line = gdp_df[
-            (gdp_df["geo"] == focus_geo)
-            & (gdp_df["unit"] == headline_unit)
-            & (gdp_df["na_item"] == "B1GQ")
-        ].sort_values("date")
-
-        if not contrib_df.empty:
-            fig_c = go.Figure()
-            for item_code in GDP_EXPENDITURE_CONTRIB_ITEMS:
-                sub_c = contrib_df[contrib_df["na_item"] == item_code]
-                if not sub_c.empty:
-                    fig_c.add_trace(
-                        go.Bar(
-                            x=sub_c["time"],
-                            y=sub_c["value"],
-                            name=GDP_ITEMS[item_code],
-                            marker_color=GDP_CONTRIB_COLORS.get(item_code, EUROSTAT_BLUE),
-                            hovertemplate=(
-                                f"<b>{GDP_ITEMS[item_code]}</b><br>"
-                                "Contribution: %{y:+.2f} pp<extra></extra>"
-                            ),
-                        )
-                    )
-            if not headline_line.empty:
-                fig_c.add_trace(
-                    go.Scatter(
-                        x=headline_line["time"],
-                        y=headline_line["value"],
-                        name="Real GDP growth (%)",
-                        mode="lines+markers",
-                        line=dict(color="#1B2330", width=2.5),
-                        marker=dict(size=6),
-                        hovertemplate="<b>Real GDP</b><br>Growth: %{y:+.1f}%<extra></extra>",
-                    )
-                )
-            fig_c.add_hline(y=0, line_color="#666666", line_width=1)
-            fig_c.update_layout(
-                barmode="relative",
-                hovermode="x unified",
-                yaxis_title="Percentage points (pp) / Real GDP growth (%)",
-                xaxis_title="Quarter",
-                height=440,
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-            )
-            st.plotly_chart(fig_c, width="stretch")
-            st.caption(
-                "Official Eurostat growth contributions (`CON_PPCH_SM` / `CON_PPCH_PRE`). "
-                "The gap between stacked bars and total GDP reflects changes in inventories and statistical discrepancy."
-            )
-        else:
-            st.info("Expenditure growth contributions are not published for this focus region.")
-
-    # --- TAB 3: COUNTRY RANKING & HEATMAP ---
+    # =========================================================================
+    # TAB 6: COUNTRY RANKING & HEATMAP
+    # =========================================================================
     with tab_ranking:
         avail_q = sorted(
             gdp_df[(gdp_df["na_item"] == "B1GQ") & (gdp_df["unit"] == gdp_unit)]["time"]
@@ -536,9 +1151,11 @@ def render_gdp_section(
             )
             st.plotly_chart(fig_h, width="stretch")
 
-    # --- TAB 4: RAW DATA & API EXPLORER ---
+    # =========================================================================
+    # TAB 7: RAW DATA & API EXPLORER
+    # =========================================================================
     with tab_data:
-        st.subheader("Processed Eurostat Quarterly GDP Data")
+        st.subheader("Processed Eurostat Quarterly GDP Data (`namq_10_gdp`)")
         cols = [
             c
             for c in ["time", "geo", "geo_name", "na_item", "item_name", "unit", "value", "flag"]
@@ -559,10 +1176,17 @@ def render_gdp_section(
         st.subheader("Eurostat API Metadata & Reproducibility")
         st.markdown(
             f"""
-            * **Dataset:** `{gdp_res.dataset}` — {gdp_res.label or 'Quarterly GDP & main components'}
-            * **Last updated:** `{gdp_res.updated or 'N/A'}`
-            * **Rows loaded in current view:** `{len(gdp_df):,}`
+            * **Quarterly GDP (`{gdp_res.dataset}`):** updated `{format_updated(gdp_res.updated)}`
+            * **Sectoral Financial Balances (`{sec_bal_res.dataset}`):** updated `{format_updated(sec_bal_res.updated)}`
+            * **Fiscal Accounts (`{fiscal_res.dataset}` & `{debt_res.dataset}`):** updated `{format_updated(fiscal_res.updated)}`
             """
         )
-        with st.expander("Inspect exact Eurostat API request URL"):
-            st.code(gdp_res.request_url, language="text")
+        with st.expander("Inspect exact Eurostat API request URLs"):
+            for lbl, res in [
+                ("Quarterly GDP (`namq_10_gdp`)", gdp_res),
+                ("Sectoral Financial Balances (`nasa_10_nf_tr`)", sec_bal_res),
+                ("Government Fiscal Accounts (`gov_10a_main`)", fiscal_res),
+                ("Government Gross Debt (`gov_10dd_edpt1`)", debt_res),
+            ]:
+                st.caption(lbl)
+                st.code(res.request_url, language="text")
