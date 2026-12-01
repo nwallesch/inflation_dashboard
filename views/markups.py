@@ -1,10 +1,13 @@
 """Kaleckian Markups & Sellers' Inflation dashboard view.
 
 Visualizes:
-1. Corporate (S11) vs. Economy-Wide (TOTAL & TOTAL ex-L68) Kaleckian Markup Trend (1995–latest)
-2. Greedflation vs. Constant-Markup Cost Pass-Through Counterfactual for S11 (2015–latest)
-3. Sectoral Markup Shifts across NACE Rev. 2 A*64 industries (base year -> comparison year)
-4. Collapsible Methodology & Data Quality Audit drawer with residual/flag tables and CSV exports
+1. Corporate (S11) vs. Economy-Wide & Market Economy Markup Trend (1995–latest)
+2. Greedflation vs. Constant-Markup Cost Pass-Through Counterfactual for S11 with
+   exact-crossover two-color conditional shading (2015–latest)
+3. Sectoral Markup Shifts across NACE Rev. 2 A*64 industries (Raw Δm vs.
+   Size-Weighted Contribution, outlier capping, market-economy filter)
+4. Collapsible Methodology & Data Quality Audit drawer with latest-year A*64
+   provisionality check, residual/flag tables, and CSV exports
 """
 
 from __future__ import annotations
@@ -16,13 +19,17 @@ import streamlit as st
 
 from eurostat_client import GEO_LABELS
 from kalecki_markups import (
+    BASELINE_AVG_2015_2019,
     MARKUP_GEO_OPTIONS,
     SECTOR_GROUP_COLORS,
-    SYSTEMIC_SECTORS,
+    compute_a64_coverage_audit,
     compute_a64_markups,
     compute_kaleckian_counterfactual,
+    compute_market_economy_aggregate,
     compute_s11_markups,
+    compute_sectoral_shifts,
     compute_total_ex_real_estate,
+    interpolate_counterfactual_crossovers,
     resolve_a64_geo,
     select_currency_unit,
 )
@@ -39,6 +46,8 @@ from views.shared import (
     render_banner,
 )
 
+RAW_OUTLIER_CAP_PP = 25.0
+
 
 def _format_geo_label(code: str) -> str:
     extra = {
@@ -49,8 +58,31 @@ def _format_geo_label(code: str) -> str:
     return extra.get(code, GEO_LABELS.get(code, code))
 
 
+def _add_baseline_marker(fig: go.Figure, base_selection: int | str) -> None:
+    """Add a vertical dotted line for single-year baselines or a 2015–2019 shaded band."""
+    if str(base_selection) == BASELINE_AVG_2015_2019:
+        fig.add_vrect(
+            x0=2015,
+            x1=2019,
+            fillcolor="rgba(14, 71, 203, 0.08)",
+            line_width=1,
+            line_dash="dot",
+            line_color="rgba(14, 71, 203, 0.45)",
+            annotation_text="Base (2015–2019 Avg)",
+            annotation_position="top left",
+        )
+    else:
+        fig.add_vline(
+            x=int(base_selection),
+            line_dash="dot",
+            line_color="#666666",
+            annotation_text=f"Base ({base_selection})",
+            annotation_position="top left",
+        )
+
+
 def render_markups_section(focus_geo: str) -> None:
-    """Render the Kaleckian Markups & Sellers' Inflation section."""
+    """Render the upgraded Kaleckian Markups & Sellers' Inflation section."""
     default_geo = resolve_a64_geo(focus_geo)
     geo_choices = list(MARKUP_GEO_OPTIONS)
     if default_geo not in geo_choices:
@@ -68,7 +100,6 @@ def render_markups_section(focus_geo: str) -> None:
         selected_geo = st.selectbox(
             "Country / Aggregate (Annual Accounts)",
             options=geo_choices,
-            index=geo_choices.index(st.session_state.get("markups_geo", default_geo)),
             format_func=_format_geo_label,
             key="markups_geo",
             help="Synced with Focus Region (EA maps to EA20). Uses CP_MEUR for Eurozone and CP_MNAC for non-Eurozone.",
@@ -81,22 +112,25 @@ def render_markups_section(focus_geo: str) -> None:
             help="Imputes average employee wage to self-employed workers (m_gross_adj vs. m_gross_unadj).",
         )
 
+        market_only = st.toggle(
+            "Market Economy only (ex-L68, O–Q, T)",
+            value=True,
+            key="markups_market_only",
+            help="Excludes Real Estate (L68) and non-market public/education/health/household sectors (O–Q, T) in Chart 3.",
+        )
+
+        exclude_finance = st.checkbox(
+            "Also exclude Financial & Insurance (K)",
+            value=False,
+            key="markups_exclude_finance",
+            help="Excludes NACE K (K64–K66) from Chart 1's Market Economy line and Chart 3 for a strict Non-Financial comparison against S11.",
+        )
+
         exclude_flagged = st.toggle(
-            "Exclude Real Estate (L68) & flagged sectors",
+            "Exclude flagged/distorted sectors",
             value=True,
             key="markups_exclude_flagged",
             help="Hides sectors with low employee share (<20%), negative adjusted surplus, or Real Estate (L*) in Chart 3.",
-        )
-
-        sector_preset = st.radio(
-            "Chart 3 sector filter",
-            options=[
-                "All Clean Sectors",
-                "Systemically Significant Upstream/Distribution",
-            ],
-            index=0,
-            key="markups_sector_preset",
-            help="Systemically significant: B, C19, C20, C24, D35, G46, G47, H49, H50, H52.",
         )
 
     # Fetch all 3 annual Eurostat datasets (cached cleanly)
@@ -110,6 +144,9 @@ def render_markups_section(focus_geo: str) -> None:
 
     a64_markups = compute_a64_markups(a64_res.data, emp_res.data)
     ex_re_markups = compute_total_ex_real_estate(a64_markups)
+    market_markups = compute_market_economy_aggregate(
+        a64_markups, exclude_finance=exclude_finance
+    )
     s11_markups = compute_s11_markups(s11_res.data)
 
     if s11_markups.empty and a64_markups.empty:
@@ -118,7 +155,6 @@ def render_markups_section(focus_geo: str) -> None:
         )
         return
 
-    # Determine valid year choices for Base Year and Comparison Year
     s11_valid_years = (
         sorted(s11_markups.dropna(subset=["m_corp_s11"])["year"].astype(int).unique().tolist())
         if not s11_markups.empty
@@ -134,28 +170,69 @@ def render_markups_section(focus_geo: str) -> None:
         st.warning("No valid annual observations found.")
         return
 
-    default_base_yr = 2019 if 2019 in all_years else all_years[max(0, len(all_years) - 6)]
+    # Base Year options: "2015–2019 Average" (if >= 2015 present) + all single years
+    base_options: list[int | str] = []
+    if any(y in all_years for y in (2015, 2016, 2017, 2018, 2019)):
+        base_options.append(BASELINE_AVG_2015_2019)
+    base_options.extend(all_years)
+    default_base = 2019 if 2019 in base_options else base_options[0]
+
     with st.sidebar:
-        base_year = st.selectbox(
-            "Counterfactual Base Year",
-            options=all_years,
-            index=all_years.index(default_base_yr),
+        base_selection = st.selectbox(
+            "Counterfactual Base Period",
+            options=base_options,
+            index=base_options.index(default_base),
             key="markups_base_year",
+            help="Choose a single year (e.g. 2019) or pooled nominal flows across 2015–2019.",
         )
-        comp_candidates = [y for y in a64_valid_years if y > base_year] or a64_valid_years
-        default_comp_yr = 2022 if 2022 in comp_candidates else comp_candidates[-1]
-        comp_year = st.selectbox(
-            "Chart 3 Comparison Year",
-            options=comp_candidates,
-            index=comp_candidates.index(default_comp_yr),
-            key="markups_comp_year",
-            help="Year compared against Base Year for sectoral markup shifts (default: 2022 sellers'-inflation peak).",
+
+        min_end_year = (
+            2019 if str(base_selection) == BASELINE_AVG_2015_2019 else int(base_selection)
+        )
+        end_candidates = [y for y in all_years if y > min_end_year] or all_years
+        # Default to latest available year (synced across Banner, KPIs, and Chart 3)
+        if st.session_state.get("markups_end_year") not in end_candidates:
+            st.session_state["markups_end_year"] = end_candidates[-1]
+
+        end_year = st.selectbox(
+            "Comparison / End Year",
+            options=end_candidates,
+            key="markups_end_year",
+            help="Controls the evaluation year for the summary banner, top KPI strip, and Chart 3 sectoral shifts.",
+        )
+
+        st.divider()
+        st.caption("Chart 3 Options")
+        chart3_metric_mode = st.radio(
+            "Sectoral metric mode",
+            options=["Raw Δm (pp)", "Size-Weighted Contribution (pp)"],
+            index=0,
+            key="markups_c3_metric",
+            help="Size-Weighted weights each sector's Δm by its base-period share of total prime costs.",
+        )
+        chart3_display_filter = st.radio(
+            "Sectoral display filter",
+            options=[
+                "Top/Bottom 15 Sectors",
+                "All Clean Sectors",
+                "Systemically Significant Sectors",
+            ],
+            index=0,
+            key="markups_c3_filter",
+            help="Systemically significant: B, C19, C20, C24, D35, G46, G47, H49, H50, H52.",
+        )
+        cap_outliers = st.toggle(
+            f"Cap extreme outliers on x-axis (±{int(RAW_OUTLIER_CAP_PP)} pp)",
+            value=True,
+            disabled=(chart3_metric_mode != "Raw Δm (pp)"),
+            key="markups_cap_outliers",
+            help="Clips visual bars exceeding ±25 pp in Raw mode while annotating the true value at the bar edge.",
         )
 
     # Apply exact Kaleckian constant-markup counterfactual decomposition
     s11_cf = compute_kaleckian_counterfactual(
         s11_markups,
-        base_year=base_year,
+        base_year=base_selection,
         m_col="m_corp_s11",
         d1_col="D1",
         b2_col="B2G",
@@ -169,7 +246,7 @@ def render_markups_section(focus_geo: str) -> None:
 
     a64_cf = compute_kaleckian_counterfactual(
         a64_markups,
-        base_year=base_year,
+        base_year=base_selection,
         m_col=m_col_a64,
         d1_col=d1_col_a64,
         b2_col=b2_col_a64,
@@ -177,30 +254,32 @@ def render_markups_section(focus_geo: str) -> None:
         group_cols=("geo", "nace_r2"),
     )
 
-    # Latest valid S11 row & base row for KPI strip
+    # Select S11 row at the user-selected End Year (falling back to latest <= end_year)
     s11_valid = s11_cf.dropna(subset=["m_corp_s11", "h_actual"]).sort_values("year")
-    latest_s11 = s11_valid.iloc[-1] if not s11_valid.empty else None
-    base_s11_rows = s11_valid[s11_valid["year"] == base_year]
-    base_s11 = base_s11_rows.iloc[0] if not base_s11_rows.empty else None
+    s11_up_to_end = s11_valid[s11_valid["year"] <= end_year]
+    eval_s11 = s11_up_to_end.iloc[-1] if not s11_up_to_end.empty else (
+        s11_valid.iloc[-1] if not s11_valid.empty else None
+    )
 
     geo_label = _format_geo_label(selected_geo)
     unit_used = select_currency_unit(selected_geo)
-    latest_yr_txt = str(int(latest_s11["year"])) if latest_s11 is not None else "N/A"
+    base_label = str(base_selection)
+    eval_yr_txt = str(int(eval_s11["year"])) if eval_s11 is not None else str(end_year)
 
-    if latest_s11 is not None and pd.notna(latest_s11["delta_h_total"]):
-        m_latest_pct = latest_s11["m_corp_s11"] * 100.0
+    if eval_s11 is not None and pd.notna(eval_s11["delta_h_total"]):
+        m_eval_pct = eval_s11["m_corp_s11"] * 100.0
         dm_pp = (
-            (latest_s11["m_corp_s11"] - base_s11["m_corp_s11"]) * 100.0
-            if base_s11 is not None
+            (eval_s11["m_corp_s11"] - eval_s11["m_base"]) * 100.0
+            if pd.notna(eval_s11["m_base"])
             else np.nan
         )
-        dh_tot_pp = latest_s11["delta_h_total"] * 100.0
-        dh_cost_pp = latest_s11["delta_h_cost_ratio"] * 100.0
-        dh_mkp_pp = latest_s11["delta_h_markup"] * 100.0
+        dh_tot_pp = eval_s11["delta_h_total"] * 100.0
+        dh_cost_pp = eval_s11["delta_h_cost_ratio"] * 100.0
+        dh_mkp_pp = eval_s11["delta_h_markup"] * 100.0
         sub_html = (
             f"Non-financial corporate (<code>S11</code>) Kaleckian markup stood at "
-            f"<strong>{m_latest_pct:.2f}%</strong> in <strong>{latest_yr_txt}</strong> "
-            f"(<strong>{dm_pp:+.2f} pp</strong> vs. {base_year}). "
+            f"<strong>{m_eval_pct:.2f}%</strong> in <strong>{eval_yr_txt}</strong> "
+            f"(<strong>{dm_pp:+.2f} pp</strong> vs. {base_label}). "
             f"Cumulative profit share changed by <strong>{dh_tot_pp:+.2f} pp</strong>: "
             f"<strong>{dh_cost_pp:+.2f} pp</strong> from constant-markup cost-ratio pass-through "
             f"and <strong>{dh_mkp_pp:+.2f} pp</strong> from pure markup shifts."
@@ -214,60 +293,73 @@ def render_markups_section(focus_geo: str) -> None:
     render_banner(
         kicker=(
             f"Kaleckian Markups & Sellers' Inflation &nbsp;•&nbsp; {geo_label} "
-            f"&nbsp;•&nbsp; Unit: {unit_used} &nbsp;•&nbsp; Base Year: {base_year}"
+            f"&nbsp;•&nbsp; Unit: {unit_used} &nbsp;•&nbsp; Period: {base_label} → {eval_yr_txt}"
         ),
-        headline=f"{geo_label} — Markups & Sellers' Inflation ({base_year} → {latest_yr_txt})",
+        headline=f"{geo_label} — Markups & Sellers' Inflation ({base_label} → {eval_yr_txt})",
         subtitle_html=sub_html,
     )
 
     # -----------------------------------------------------------------------
-    # TOP KPI STRIP
+    # TOP KPI STRIP (synced with Base Period -> End Year, clean arrow badges)
     # -----------------------------------------------------------------------
     k1, k2, k3, k4 = st.columns(4)
-    if latest_s11 is not None:
-        m_cur = latest_s11["m_corp_s11"] * 100.0
+    if eval_s11 is not None:
+        m_cur = eval_s11["m_corp_s11"] * 100.0
         m_delta = (
-            (latest_s11["m_corp_s11"] - base_s11["m_corp_s11"]) * 100.0
-            if base_s11 is not None
+            (eval_s11["m_corp_s11"] - eval_s11["m_base"]) * 100.0
+            if pd.notna(eval_s11["m_base"])
             else None
         )
+        # Neutral badge styling (delta_color="off") avoids ambiguous red/green coloring on markup changes
         k1.metric(
-            label=f"Corporate S11 Markup ({latest_yr_txt})",
+            label=f"Corporate S11 Markup ({eval_yr_txt})",
             value=f"{m_cur:.2f}%",
-            delta=f"{m_delta:+.2f} pp vs. {base_year}" if m_delta is not None else None,
-            delta_color="inverse",
+            delta=f"{m_delta:+.2f} pp vs. {base_label}" if m_delta is not None else None,
+            delta_color="off",
+            delta_arrow="auto",
+            help="Neutral badge: positive = markup expansion relative to baseline; negative = markup compression.",
         )
 
-        dh_tot = latest_s11["delta_h_total"] * 100.0 if pd.notna(latest_s11["delta_h_total"]) else None
+        dh_tot = (
+            eval_s11["delta_h_total"] * 100.0
+            if pd.notna(eval_s11["delta_h_total"])
+            else None
+        )
         dh_cost = (
-            latest_s11["delta_h_cost_ratio"] * 100.0
-            if pd.notna(latest_s11["delta_h_cost_ratio"])
+            eval_s11["delta_h_cost_ratio"] * 100.0
+            if pd.notna(eval_s11["delta_h_cost_ratio"])
             else None
         )
         dh_mkp = (
-            latest_s11["delta_h_markup"] * 100.0
-            if pd.notna(latest_s11["delta_h_markup"])
+            eval_s11["delta_h_markup"] * 100.0
+            if pd.notna(eval_s11["delta_h_markup"])
             else None
         )
+
         k2.metric(
-            label=f"Cumulative S11 Profit Share Δ ({base_year}→{latest_yr_txt})",
+            label=f"Cumulative S11 Profit Share Δ ({base_label}→{eval_yr_txt})",
             value=f"{dh_tot:+.2f} pp" if dh_tot is not None else "—",
-            delta=f"Level: {latest_s11['h_actual'] * 100:.1f}%"
-            if pd.notna(latest_s11["h_actual"])
+            delta=f"Level: {eval_s11['h_actual'] * 100:.1f}%"
+            if pd.notna(eval_s11["h_actual"])
             else None,
             delta_color="off",
+            delta_arrow="off",
         )
         k3.metric(
             label="Cost-Ratio Pass-Through (Δh_cost)",
             value=f"{dh_cost:+.2f} pp" if dh_cost is not None else "—",
-            delta=f"Cost ratio j = {latest_s11['j']:.2f}" if pd.notna(latest_s11["j"]) else None,
+            delta=f"Cost ratio j = {eval_s11['j']:.2f}"
+            if pd.notna(eval_s11["j"])
+            else None,
             delta_color="off",
+            delta_arrow="off",
         )
         k4.metric(
-            label="Pure Markup Expansion (Δh_markup)",
+            label="Pure Markup Shift (Δh_markup)",
             value=f"{dh_mkp:+.2f} pp" if dh_mkp is not None else "—",
             delta="Actual minus constant-m counterfactual",
             delta_color="off",
+            delta_arrow="off",
         )
     else:
         for col, lbl in zip(
@@ -276,7 +368,7 @@ def render_markups_section(focus_geo: str) -> None:
                 "Corporate S11 Markup",
                 "Cumulative S11 Profit Share Δ",
                 "Cost-Ratio Pass-Through",
-                "Pure Markup Expansion",
+                "Pure Markup Shift",
             ],
         ):
             col.metric(label=lbl, value="—")
@@ -284,9 +376,9 @@ def render_markups_section(focus_geo: str) -> None:
     st.divider()
 
     # -----------------------------------------------------------------------
-    # CHART 1: CORPORATE VS. ECONOMY-WIDE MARKUP TREND (1995–LATEST)
+    # CHART 1: CORPORATE VS. ECONOMY-WIDE & MARKET ECONOMY MARKUP TREND
     # -----------------------------------------------------------------------
-    st.subheader("1. Corporate (S11) vs. Economy-Wide Kaleckian Markup Trend (1995–Latest)")
+    st.subheader("1. Corporate (S11) vs. Economy-Wide & Market Economy Markup Trend (1995–Latest)")
 
     fig1 = go.Figure()
     if not s11_valid.empty:
@@ -294,7 +386,7 @@ def render_markups_section(focus_geo: str) -> None:
             go.Scatter(
                 x=s11_valid["year"],
                 y=s11_valid["m_corp_s11"] * 100.0,
-                name="Corporate S11 Markup — B2G / (D1 + P2)",
+                name="Corporate S11 — B2G / (D1 + P2)",
                 mode="lines+markers",
                 line=dict(color=EUROSTAT_BLUE, width=2.8),
                 marker=dict(size=5),
@@ -302,18 +394,23 @@ def render_markups_section(focus_geo: str) -> None:
             )
         )
 
-    tot_df = a64_markups[a64_markups["nace_r2"] == "TOTAL"].sort_values("year")
     adj_lbl = "Adjusted" if use_adjusted else "Unadjusted"
-    if not tot_df.empty and tot_df[m_col_a64].notna().any():
+    if not market_markups.empty and market_markups[m_col_a64].notna().any():
+        mk_sorted = market_markups.sort_values("year")
+        mk_name = (
+            f"Non-Financial Market Economy ex-L68, O–Q, T, K ({adj_lbl})"
+            if exclude_finance
+            else f"Market Economy ex-L68, O–Q, T ({adj_lbl})"
+        )
         fig1.add_trace(
             go.Scatter(
-                x=tot_df["year"],
-                y=tot_df[m_col_a64] * 100.0,
-                name=f"Total Economy ({adj_lbl}, incl. Real Estate)",
+                x=mk_sorted["year"],
+                y=mk_sorted[m_col_a64] * 100.0,
+                name=mk_name,
                 mode="lines+markers",
-                line=dict(color=EUROSTAT_GOLD, width=2.2),
+                line=dict(color=EUROSTAT_ORANGE, width=2.5),
                 marker=dict(size=4),
-                hovertemplate=f"<b>Total Economy ({adj_lbl})</b><br>Year: %{{x}}<br>Markup: %{{y:.2f}}%<extra></extra>",
+                hovertemplate=f"<b>{mk_name}</b><br>Year: %{{x}}<br>Markup: %{{y:.2f}}%<extra></extra>",
             )
         )
 
@@ -323,46 +420,116 @@ def render_markups_section(focus_geo: str) -> None:
             go.Scatter(
                 x=ex_sorted["year"],
                 y=ex_sorted[m_col_a64] * 100.0,
-                name=f"Total Economy ex-Real Estate L68 ({adj_lbl})",
-                mode="lines+markers",
-                line=dict(color=EUROSTAT_TEAL, width=2.2, dash="dash"),
-                marker=dict(size=4),
-                hovertemplate=f"<b>Economy ex-L68 ({adj_lbl})</b><br>Year: %{{x}}<br>Markup: %{{y:.2f}}%<extra></extra>",
+                name=f"Total Economy ex-L68 ({adj_lbl})",
+                mode="lines",
+                line=dict(color=EUROSTAT_TEAL, width=2.0, dash="dash"),
+                hovertemplate=f"<b>Total ex-L68 ({adj_lbl})</b><br>Year: %{{x}}<br>Markup: %{{y:.2f}}%<extra></extra>",
             )
         )
 
+    tot_df = a64_markups[a64_markups["nace_r2"] == "TOTAL"].sort_values("year")
+    if not tot_df.empty and tot_df[m_col_a64].notna().any():
+        fig1.add_trace(
+            go.Scatter(
+                x=tot_df["year"],
+                y=tot_df[m_col_a64] * 100.0,
+                name=f"Total Economy incl. Real Estate ({adj_lbl})",
+                mode="lines",
+                line=dict(color=EUROSTAT_GOLD, width=1.8, dash="dot"),
+                hovertemplate=f"<b>Total Economy ({adj_lbl})</b><br>Year: %{{x}}<br>Markup: %{{y:.2f}}%<extra></extra>",
+            )
+        )
+
+    _add_baseline_marker(fig1, base_selection)
     fig1.add_vline(
-        x=base_year,
-        line_dash="dot",
-        line_color="#666666",
-        annotation_text=f"Base ({base_year})",
+        x=end_year,
+        line_dash="dash",
+        line_color="rgba(27, 35, 48, 0.45)",
+        annotation_text=f"End ({end_year})",
         annotation_position="top right",
     )
     fig1.update_layout(
         xaxis_title="Year",
         yaxis_title="Gross Kaleckian Markup m (%)",
         hovermode="x unified",
-        height=420,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-        margin=dict(l=10, r=20, t=50, b=30),
+        height=430,
+        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
+        margin=dict(l=10, r=20, t=60, b=30),
     )
     st.plotly_chart(fig1, width="stretch")
 
     st.divider()
 
     # -----------------------------------------------------------------------
-    # CHART 2: GREEDFLATION VS. PASS-THROUGH COUNTERFACTUAL (S11, 2015–LATEST)
+    # CHART 2: GREEDFLATION VS. PASS-THROUGH COUNTERFACTUAL (EXACT CROSSOVERS)
     # -----------------------------------------------------------------------
     st.subheader(
-        f"2. Greedflation vs. Pass-Through Counterfactual — Corporate S11 (Base = {base_year})"
+        f"2. Greedflation vs. Pass-Through Counterfactual — Corporate S11 (Base = {base_label})"
     )
 
-    cf_plot = s11_valid[s11_valid["year"] >= min(2015, base_year)].dropna(
+    plot_start_yr = (
+        2015 if str(base_selection) == BASELINE_AVG_2015_2019 else min(2015, int(base_selection))
+    )
+    cf_plot = s11_valid[s11_valid["year"] >= plot_start_yr].dropna(
         subset=["h_actual", "h_const_m"]
     )
     if not cf_plot.empty:
         fig2 = go.Figure()
 
+        # Interpolate exact crossover points for crisp two-color shading
+        cross_df = interpolate_counterfactual_crossovers(
+            cf_plot, x_col="year", actual_col="h_actual", const_col="h_const_m"
+        )
+
+        # 1. Expansion shading (h_actual > h_const_m): warm coral
+        fig2.add_trace(
+            go.Scatter(
+                x=cross_df["year"],
+                y=cross_df["h_const_m"] * 100.0,
+                mode="lines",
+                line=dict(width=0),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig2.add_trace(
+            go.Scatter(
+                x=cross_df["year"],
+                y=cross_df["y_exp_upper"] * 100.0,
+                name="Markup Expansion (Δh_markup > 0)",
+                mode="lines",
+                line=dict(width=0),
+                fill="tonexty",
+                fillcolor="rgba(217, 83, 79, 0.24)",
+                hoverinfo="skip",
+            )
+        )
+
+        # 2. Compression shading (h_actual < h_const_m): muted teal/slate
+        fig2.add_trace(
+            go.Scatter(
+                x=cross_df["year"],
+                y=cross_df["h_const_m"] * 100.0,
+                mode="lines",
+                line=dict(width=0),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+        fig2.add_trace(
+            go.Scatter(
+                x=cross_df["year"],
+                y=cross_df["y_comp_lower"] * 100.0,
+                name="Markup Compression (Δh_markup < 0)",
+                mode="lines",
+                line=dict(width=0),
+                fill="tonexty",
+                fillcolor="rgba(32, 132, 134, 0.20)",
+                hoverinfo="skip",
+            )
+        )
+
+        # 3. Visible lines with rich hover tooltips on actual annual data points
         custom_hover = np.stack(
             [
                 cf_plot["m_corp_s11"] * 100.0,
@@ -374,12 +541,11 @@ def render_markups_section(focus_geo: str) -> None:
             axis=-1,
         )
 
-        # Constant-markup counterfactual baseline (plotted first so fill='tonexty' shades gap)
         fig2.add_trace(
             go.Scatter(
                 x=cf_plot["year"],
                 y=cf_plot["h_const_m"] * 100.0,
-                name=f"Constant-Markup Counterfactual (m fixed at {base_year})",
+                name=f"Constant-Markup Counterfactual (m fixed at {base_label})",
                 mode="lines+markers",
                 line=dict(color=EUROSTAT_GOLD, width=2.4, dash="dash"),
                 marker=dict(size=6),
@@ -393,8 +559,6 @@ def render_markups_section(focus_geo: str) -> None:
             )
         )
 
-        # Actual profit share with shaded gap (delta_h_markup)
-        fill_rgba = "rgba(204, 163, 0, 0.22)"
         fig2.add_trace(
             go.Scatter(
                 x=cf_plot["year"],
@@ -403,8 +567,6 @@ def render_markups_section(focus_geo: str) -> None:
                 mode="lines+markers",
                 line=dict(color=EUROSTAT_BLUE, width=3.0),
                 marker=dict(size=7),
-                fill="tonexty",
-                fillcolor=fill_rgba,
                 customdata=custom_hover,
                 hovertemplate=(
                     "<b>Actual Corporate S11</b><br>"
@@ -418,29 +580,31 @@ def render_markups_section(focus_geo: str) -> None:
             )
         )
 
+        _add_baseline_marker(fig2, base_selection)
         fig2.add_vline(
-            x=base_year,
-            line_dash="dot",
-            line_color="#555555",
-            annotation_text=f"Base ({base_year})",
-            annotation_position="top left",
+            x=end_year,
+            line_dash="dash",
+            line_color="rgba(27, 35, 48, 0.45)",
+            annotation_text=f"End ({end_year})",
+            annotation_position="top right",
         )
         fig2.update_layout(
             xaxis_title="Year",
             yaxis_title="Corporate S11 Profit Share h = B2G / (D1 + B2G) (%)",
             hovermode="x unified",
-            height=430,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-            margin=dict(l=10, r=20, t=50, b=30),
+            height=440,
+            legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
+            margin=dict(l=10, r=20, t=65, b=30),
         )
         st.plotly_chart(fig2, width="stretch")
         st.caption(
-            "Shaded area = pure markup contribution (`Δh_markup = h_actual − h_const_m`). "
-            "Movement along the dashed line = mechanical profit-share shift from a changing intermediate-to-wage cost ratio `j = P2/D1` under a constant percentage markup (`Δh_cost_ratio`)."
+            "**Coral shading** = pure markup expansion (`h_actual > h_const_m`, `Δh_markup > 0`). "
+            "**Teal shading** = pure markup compression (`h_actual < h_const_m`, `Δh_markup < 0`). "
+            "Movement along the gold dashed line reflects mechanical cost-ratio pass-through (`j = P2/D1`) under constant percentage markups."
         )
     else:
         st.info(
-            f"Corporate S11 counterfactual requires valid data in base year {base_year} and subsequent years."
+            f"Corporate S11 counterfactual requires valid data for baseline {base_label} and subsequent years."
         )
 
     st.divider()
@@ -448,105 +612,192 @@ def render_markups_section(focus_geo: str) -> None:
     # -----------------------------------------------------------------------
     # CHART 3: SECTORAL MARKUP SHIFTS (NACE A*64)
     # -----------------------------------------------------------------------
+    cov_audit = compute_a64_coverage_audit(a64_markups, end_year=end_year, reference_year=2019)
+
+    is_weighted_mode = chart3_metric_mode == "Size-Weighted Contribution (pp)"
+    metric_col = "weighted_contrib_pp" if is_weighted_mode else "delta_m_pp"
+    mode_tag = "Size-Weighted Contribution" if is_weighted_mode else "Raw Δm"
+
     st.subheader(
-        f"3. Sectoral Kaleckian Markup Shifts — NACE A*64 ({base_year} → {comp_year}, {adj_lbl})"
+        f"3. Sectoral Kaleckian Markup Shifts — NACE A*64 ({base_label} → {end_year}, {adj_lbl}, {mode_tag})"
     )
 
-    if not a64_markups.empty:
-        base_sec = a64_markups[a64_markups["year"] == base_year][
-            [
-                "nace_r2",
-                "nace_label",
-                "sector_group",
-                "is_leaf_a64",
-                m_col_a64,
-                "flag_any_distorted",
-                "flag_real_estate",
-                "flag_low_sal_share",
-                "flag_neg_b2g_adj",
-            ]
-        ].rename(
-            columns={
-                m_col_a64: "m_base",
-                "flag_any_distorted": "flag_base",
-            }
+    if cov_audit["is_incomplete"]:
+        full_yr_hint = (
+            f" Select **{cov_audit['latest_full_year']}** as the Comparison / End Year for full A*64 sectoral detail."
+            if cov_audit["latest_full_year"] is not None
+            else ""
         )
-        comp_sec = a64_markups[a64_markups["year"] == comp_year][
-            ["nace_r2", m_col_a64, "flag_any_distorted"]
-        ].rename(columns={m_col_a64: "m_comp", "flag_any_distorted": "flag_comp"})
+        st.warning(
+            f"⚠️ **Provisional A*64 coverage for {end_year}:** Eurostat currently publishes only "
+            f"**{cov_audit['end_year_leaf_count']} / {cov_audit['ref_year_leaf_count']}** "
+            f"({cov_audit['coverage_pct']:.0f}%) A*64 leaf sectors for {geo_label} in {end_year}.{full_yr_hint}"
+        )
 
-        sec_delta = base_sec.merge(comp_sec, on="nace_r2", how="inner")
-        sec_delta["flagged"] = sec_delta["flag_base"] | sec_delta["flag_comp"]
-        sec_delta["delta_m_pp"] = (sec_delta["m_comp"] - sec_delta["m_base"]) * 100.0
-        sec_delta = sec_delta.dropna(subset=["delta_m_pp"])
+    sec_full = compute_sectoral_shifts(
+        a64_markups_df=a64_markups,
+        base_year=base_selection,
+        end_year=end_year,
+        use_adjusted=use_adjusted,
+        exclude_flagged=exclude_flagged,
+        market_economy_only=market_only,
+        exclude_finance=exclude_finance,
+        sector_preset=chart3_display_filter,
+    )
 
-        if sector_preset.startswith("Systemically"):
-            sec_delta = sec_delta[sec_delta["nace_r2"].isin(SYSTEMIC_SECTORS)]
-        else:
-            sec_delta = sec_delta[sec_delta["is_leaf_a64"]]
-
-        if exclude_flagged:
-            sec_delta = sec_delta[~sec_delta["flagged"]]
-
-        sec_delta = sec_delta.sort_values("delta_m_pp", ascending=True)
-
-        if not sec_delta.empty:
-            sec_delta["short_label"] = sec_delta.apply(
-                lambda r: f"{r['nace_r2']} — {str(r['nace_label'])[:46]}{'…' if len(str(r['nace_label'])) > 46 else ''}",
-                axis=1,
+    if not sec_full.empty:
+        # Slice to Top/Bottom 15 if selected (after computing full-universe cost shares!)
+        if chart3_display_filter == "Top/Bottom 15 Sectors" and len(sec_full) > 30:
+            sorted_all = sec_full.sort_values(metric_col, ascending=True)
+            sec_plot = pd.concat([sorted_all.head(15), sorted_all.tail(15)]).drop_duplicates(
+                subset=["nace_r2"]
             )
+        else:
+            sec_plot = sec_full.sort_values(metric_col, ascending=True).copy()
 
-            fig3 = go.Figure()
-            for grp, color in SECTOR_GROUP_COLORS.items():
-                gdf = sec_delta[sec_delta["sector_group"] == grp]
-                if gdf.empty:
-                    continue
-                fig3.add_trace(
-                    go.Bar(
-                        y=gdf["short_label"],
-                        x=gdf["delta_m_pp"],
-                        name=grp,
-                        orientation="h",
-                        marker_color=color,
-                        text=[f"{v:+.1f} pp" for v in gdf["delta_m_pp"]],
-                        textposition="outside",
-                        customdata=np.stack(
-                            [
-                                gdf["nace_label"],
-                                gdf["m_base"] * 100.0,
-                                gdf["m_comp"] * 100.0,
-                            ],
-                            axis=-1,
-                        ),
-                        hovertemplate=(
-                            "<b>%{customdata[0]}</b><br>"
-                            f"{base_year} markup: %{{customdata[1]:.2f}}%<br>"
-                            f"{comp_year} markup: %{{customdata[2]:.2f}}%<br>"
-                            "Change: <b>%{x:+.2f} pp</b><extra></extra>"
-                        ),
-                    )
+        sec_plot = sec_plot.sort_values(metric_col, ascending=True).reset_index(drop=True)
+
+        # Consistent concise labels with self-employment caution marker when emp_share_sal < 0.5
+        def _make_label(r: pd.Series) -> str:
+            lbl = str(r["nace_label"])
+            short = f"{lbl[:38]}…" if len(lbl) > 38 else lbl
+            warn = " ⚠" if bool(r["high_self_employment"]) else ""
+            return f"{r['nace_r2']} — {short}{warn}"
+
+        sec_plot["short_label"] = sec_plot.apply(_make_label, axis=1)
+
+        # Outlier capping in Raw mode
+        vals = sec_plot[metric_col].to_numpy(dtype=float)
+        apply_cap = (
+            (not is_weighted_mode)
+            and cap_outliers
+            and (np.abs(vals).max() > RAW_OUTLIER_CAP_PP)
+        )
+        if apply_cap:
+            sec_plot["plot_x"] = np.clip(vals, -RAW_OUTLIER_CAP_PP, RAW_OUTLIER_CAP_PP)
+            sec_plot["bar_text"] = [
+                f"+{v:.1f} pp →"
+                if v > RAW_OUTLIER_CAP_PP
+                else (f"← {v:.1f} pp" if v < -RAW_OUTLIER_CAP_PP else f"{v:+.1f} pp")
+                for v in vals
+            ]
+        else:
+            sec_plot["plot_x"] = vals
+            sec_plot["bar_text"] = [
+                f"{v:+.2f} pp" if is_weighted_mode else f"{v:+.1f} pp" for v in vals
+            ]
+
+        fig3 = go.Figure()
+        for grp, color in SECTOR_GROUP_COLORS.items():
+            gdf = sec_plot[sec_plot["sector_group"] == grp]
+            if gdf.empty:
+                continue
+            se_note_col = [
+                "⚠ High self-employment (<50% employees)"
+                if bool(h)
+                else "Standard employee share"
+                for h in gdf["high_self_employment"]
+            ]
+            emp_pct_col = [
+                f"{e * 100:.1f}%" if pd.notna(e) else "N/A" for e in gdf["emp_share_sal"]
+            ]
+            custom_c3 = np.stack(
+                [
+                    gdf["nace_label"].astype(str),
+                    gdf["m_base"] * 100.0,
+                    gdf["m_end"] * 100.0,
+                    gdf["delta_m_pp"],
+                    gdf["cost_share"] * 100.0,
+                    gdf["weighted_contrib_pp"],
+                    emp_pct_col,
+                    se_note_col,
+                ],
+                axis=-1,
+            )
+            fig3.add_trace(
+                go.Bar(
+                    y=gdf["short_label"],
+                    x=gdf["plot_x"],
+                    name=grp,
+                    orientation="h",
+                    marker_color=color,
+                    text=gdf["bar_text"],
+                    textposition="outside",
+                    customdata=custom_c3,
+                    hovertemplate=(
+                        "<b>%{customdata[0]}</b><br>"
+                        f"{base_label} markup: %{{customdata[1]:.2f}}% → {end_year}: %{{customdata[2]:.2f}}%<br>"
+                        "Raw Δm: <b>%{customdata[3]:+.2f} pp</b><br>"
+                        "Base prime-cost share: %{customdata[4]:.2f}%<br>"
+                        "Size-weighted contrib.: <b>%{customdata[5]:+.3f} pp</b><br>"
+                        "Employee share (SAL/EMP): %{customdata[6]} (%{customdata[7]})<extra></extra>"
+                    ),
                 )
+            )
 
-            max_abs = max(sec_delta["delta_m_pp"].abs().max(), 2.0)
-            fig3.add_vline(x=0, line_color="#444444", line_width=1)
-            fig3.update_layout(
-                barmode="overlay",
-                xaxis_title=f"Markup change ({base_year} → {comp_year}, percentage points)",
-                yaxis_title="",
-                yaxis=dict(
-                    categoryorder="array",
-                    categoryarray=sec_delta["short_label"].tolist(),
-                ),
-                xaxis=dict(range=[min(sec_delta["delta_m_pp"].min(), 0) - max_abs * 0.18, max(sec_delta["delta_m_pp"].max(), 0) + max_abs * 0.22]),
-                height=max(420, len(sec_delta) * 24 + 120),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-                margin=dict(l=10, r=50, t=55, b=30),
-            )
-            st.plotly_chart(fig3, width="stretch")
+        if apply_cap:
+            x_min_plot = -RAW_OUTLIER_CAP_PP * 1.24
+            x_max_plot = RAW_OUTLIER_CAP_PP * 1.28
         else:
-            st.info(
-                "No sectors match the current filter combination. Try turning off the flagged-sector filter or changing the comparison year."
+            max_abs = max(sec_plot["plot_x"].abs().max(), 0.25 if is_weighted_mode else 2.0)
+            x_min_plot = min(sec_plot["plot_x"].min(), 0.0) - max_abs * 0.20
+            x_max_plot = max(sec_plot["plot_x"].max(), 0.0) + max_abs * 0.24
+
+        fig3.add_vline(x=0, line_color="#444444", line_width=1)
+        if apply_cap:
+            fig3.add_vline(
+                x=RAW_OUTLIER_CAP_PP,
+                line_dash="dot",
+                line_color="rgba(180, 60, 60, 0.45)",
             )
+            fig3.add_vline(
+                x=-RAW_OUTLIER_CAP_PP,
+                line_dash="dot",
+                line_color="rgba(180, 60, 60, 0.45)",
+            )
+
+        x_title = (
+            f"Size-weighted markup contribution ({base_label} → {end_year}, percentage points)"
+            if is_weighted_mode
+            else f"Sectoral markup change ({base_label} → {end_year}, percentage points)"
+        )
+        fig3.update_layout(
+            barmode="overlay",
+            xaxis_title=x_title,
+            yaxis_title="",
+            yaxis=dict(
+                automargin=True,
+                categoryorder="array",
+                categoryarray=sec_plot["short_label"].tolist(),
+                tickfont=dict(size=11),
+            ),
+            xaxis=dict(range=[x_min_plot, x_max_plot]),
+            height=max(420, len(sec_plot) * 25 + 125),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+            margin=dict(l=16, r=60, t=55, b=35),
+        )
+        st.plotly_chart(fig3, width="stretch")
+
+        c3_notes = []
+        if apply_cap:
+            c3_notes.append(
+                f"Visual x-axis capped at ±{int(RAW_OUTLIER_CAP_PP)} pp; bars with `→` / `←` display their exact uncapped shift."
+            )
+        if sec_plot["high_self_employment"].any():
+            c3_notes.append(
+                "`⚠` marks sectors with `<50%` employee share (`SAL_DC / EMP_DC`), which are sensitive to self-employment imputation—cross-check with the Adjusted/Unadjusted toggle."
+            )
+        if is_weighted_mode:
+            sum_w = sec_full["weighted_contrib_pp"].sum()
+            c3_notes.append(
+                f"Sum of base-cost-weighted within-sector markup contributions across all {len(sec_full)} included sectors: **{sum_w:+.2f} pp**."
+            )
+        if c3_notes:
+            st.caption(" ".join(c3_notes))
+    else:
+        st.info(
+            "No sectors match the current filter combination. Try turning off the flagged-sector filter or selecting an earlier Comparison / End Year with full A*64 coverage."
+        )
 
     # -----------------------------------------------------------------------
     # COLLAPSIBLE METHODOLOGY & DATA QUALITY AUDIT DRAWER
@@ -562,10 +813,39 @@ def render_markups_section(focus_geo: str) -> None:
               $h_{\\text{const},m} = \\frac{m_{\\text{base}}(1+j)}{1 + m_{\\text{base}}(1+j)}$,
               splitting $\\Delta h_{\\text{total}}$ into **Cost-Ratio Pass-Through** ($h_{\\text{const},m} - h_{\\text{base}}$)
               and **Pure Markup Expansion** ($h_{\\text{actual}} - h_{\\text{const},m}$).
+            * **Pooled `2015–2019 Average` Baseline:** Sums nominal flows ($B2G, D1, P2$) across 2015–2019 before computing $m_{\\text{base}}, j_{\\text{base}}, h_{\\text{base}}$ so all Kaleckian identities hold to machine precision.
             """
         )
 
-        # 1. Dataset coverage summary table
+        # 1. Latest-Year Sectoral Coverage & Provisionality Check
+        st.markdown("**1. Latest-Year Sectoral Coverage & Provisionality Check (`nama_10_a64`)**")
+        if cov_audit["is_incomplete"]:
+            st.warning(
+                f"⚠️ `{end_year}` is provisional/incomplete for {geo_label}: only "
+                f"**{cov_audit['end_year_leaf_count']}** of **{cov_audit['ref_year_leaf_count']}** "
+                f"A*64 leaf sectors ({cov_audit['coverage_pct']:.1f}%) have complete `P1`, `P2`, `D1`, and `B2A3G` "
+                f"(compared to 2019). Latest year with full sectoral coverage: **{cov_audit['latest_full_year']}**."
+            )
+        else:
+            st.success(
+                f"✅ Full A*64 leaf coverage in `{end_year}` for {geo_label}: "
+                f"**{cov_audit['end_year_leaf_count']} / {cov_audit['ref_year_leaf_count']}** "
+                f"leaf sectors ({cov_audit['coverage_pct']:.1f}% of 2019 baseline)."
+            )
+
+        per_yr_cov = cov_audit["per_year_counts"]
+        if not per_yr_cov.empty:
+            recent_cov = per_yr_cov[per_yr_cov["year"] >= 2019].rename(
+                columns={
+                    "year": "Year",
+                    "leaf_rows": "A*64 Leaf Sectors Present",
+                    "complete_core": "Complete (P1, P2, D1, B2A3G)",
+                    "with_employment": "With Employment (EMP_DC)",
+                }
+            )
+            st.dataframe(recent_cov, width="stretch", hide_index=True)
+
+        # 2. Dataset coverage summary table
         a64_latest = int(a64_markups["year"].max()) if not a64_markups.empty else None
         emp_latest = (
             int(emp_res.data["time"].astype(str).str[:4].astype(int).max())
@@ -601,18 +881,23 @@ def render_markups_section(focus_geo: str) -> None:
                 or "Direct Eurostat S11 series (P1=RECV, P2/D1=PAID, B2A3G).",
             },
         ]
-        st.markdown("**1. Dataset Coverage & Schema Audit**")
+        st.markdown("**2. Dataset Metadata & Schema Audit**")
         st.dataframe(pd.DataFrame(cov_rows), width="stretch", hide_index=True)
 
-        # Exact Kaleckian identity numeric check
         if not s11_valid.empty:
             id_err = (s11_valid["h_actual"] - s11_valid["h_identity"]).abs().max()
+            base_id_err = (
+                (s11_valid["h_actual_base"] - s11_valid["h_base_identity"]).abs().max()
+                if "h_base_identity" in s11_valid.columns
+                else 0.0
+            )
             st.caption(
-                f"Kaleckian identity check across S11 rows: `max(|h_actual - h_identity|) = {id_err:.2e}`."
+                f"Kaleckian identity check across S11 rows: `max(|h_actual - h_identity|) = {id_err:.2e}` "
+                f"| Baseline identity check: `max(|h_base - h_base_identity|) = {base_id_err:.2e}`."
             )
 
-        # 2. Accounting identity residuals > 1%
-        st.markdown("**2. Accounting Identity Residuals Exceeding 1% (`|P1 - (P2 + D1 + B2A3G + D29X39)| / P1 > 0.01`)**")
+        # 3. Accounting identity residuals > 1%
+        st.markdown("**3. Accounting Identity Residuals Exceeding 1% (`|P1 - (P2 + D1 + B2A3G + D29X39)| / P1 > 0.01`)**")
         res_bad = a64_markups[a64_markups["flag_identity_residual"]][
             ["year", "nace_r2", "nace_label", "P1", "P2", "D1", "B2A3G", "D29X39", "identity_residual_pct"]
         ].sort_values("identity_residual_pct", ascending=False)
@@ -621,10 +906,10 @@ def render_markups_section(focus_geo: str) -> None:
         else:
             st.success("Zero rows exceed the 1% accounting identity residual threshold.")
 
-        # 3. Flagged NACE sectors (latest comparison year)
-        st.markdown(f"**3. Flagged NACE A*64 Sectors (in {comp_year})**")
+        # 4. Flagged NACE sectors (in End Year)
+        st.markdown(f"**4. Flagged NACE A*64 Sectors (in {end_year})**")
         flagged_yr = a64_markups[
-            (a64_markups["year"] == comp_year)
+            (a64_markups["year"] == end_year)
             & a64_markups["is_leaf_a64"]
             & a64_markups["flag_any_distorted"]
         ][
@@ -641,24 +926,24 @@ def render_markups_section(focus_geo: str) -> None:
         if not flagged_yr.empty:
             st.dataframe(flagged_yr, width="stretch", hide_index=True)
         else:
-            st.info(f"No leaf NACE A*64 sectors flagged in {comp_year}.")
+            st.info(f"No leaf NACE A*64 sectors flagged in {end_year}.")
 
-        # 4. CSV Downloads & API URLs
-        st.markdown("**4. Export Processed Tables**")
+        # 5. CSV Downloads & API URLs
+        st.markdown("**5. Export Processed Tables**")
         dl1, dl2 = st.columns(2)
         if not s11_cf.empty:
             dl1.download_button(
                 "⬇️ Download S11 Counterfactual Table (CSV)",
                 data=s11_cf.to_csv(index=False).encode("utf-8"),
-                file_name=f"kalecki_s11_counterfactual_{selected_geo}_base{base_year}.csv",
+                file_name=f"kalecki_s11_counterfactual_{selected_geo}_base{base_label.replace(' ', '_')}.csv",
                 mime="text/csv",
                 width="stretch",
             )
-        if not a64_cf.empty:
+        if not sec_full.empty:
             dl2.download_button(
-                "⬇️ Download NACE A*64 Sectoral Markups (CSV)",
-                data=a64_cf.to_csv(index=False).encode("utf-8"),
-                file_name=f"kalecki_a64_markups_{selected_geo}_base{base_year}.csv",
+                "⬇️ Download Chart 3 Sectoral Shifts & Weights (CSV)",
+                data=sec_full.to_csv(index=False).encode("utf-8"),
+                file_name=f"kalecki_a64_shifts_{selected_geo}_{base_label.replace(' ', '_')}_to_{end_year}.csv",
                 mime="text/csv",
                 width="stretch",
             )
