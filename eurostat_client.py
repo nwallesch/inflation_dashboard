@@ -1,8 +1,13 @@
-"""Eurostat HICP API client and data processing utilities.
+"""Eurostat Macroeconomic API client and data processing utilities.
 
-Fetches inflation rates (``prc_hicp_minr``) and HICP item weights (``prc_hicp_iw``)
-directly from the Eurostat Dissemination Statistics API v1.0 (JSON-stat 2.0 format)
-and transforms them into tidy pandas DataFrames ready for visualization.
+Fetches live data directly from Eurostat's Dissemination Statistics API v1.0
+(JSON-stat 2.0 format) across four flagship Euro-indicator datasets:
+
+- **Inflation (HICP):** ``prc_hicp_minr`` (monthly rates & indices) and
+  ``prc_hicp_iw`` (annual item weights in ‰)
+- **GDP & National Accounts:** ``namq_10_gdp`` (quarterly GDP & expenditure components)
+- **Wages & Labour Costs:** ``lc_lci_r2_q`` (quarterly labour cost index by NACE sector)
+- **Unemployment:** ``une_rt_m`` (monthly seasonally adjusted unemployment rates)
 """
 
 from __future__ import annotations
@@ -19,60 +24,8 @@ EUROSTAT_API_BASE = (
 )
 
 # ---------------------------------------------------------------------------
-# Reference codebooks (aligned with Eurostat prc_hicp_minr / prc_hicp_iw)
+# Shared Geography Codebooks
 # ---------------------------------------------------------------------------
-
-UNITS: dict[str, str] = {
-    "RCH_A": "Annual rate of change (%)",
-    "RCH_M": "Monthly rate of change (%)",
-    "RCH_MV12MAVR": "12-month moving average rate (%)",
-    "I25": "Index (2025 = 100)",
-    "I15": "Index (2015 = 100)",
-}
-
-# Exact 10 rows shown in Eurostat's Euro area flash-estimate Table 1
-FLASH_TABLE_COMPONENTS: dict[str, str] = {
-    "TOTAL": "All-items HICP",
-    "TOT_X_NRG": "All-items excl. energy",
-    "TOT_X_NRG_FOOD_NP": "All-items excl. energy & unprocessed food",
-    "TOT_X_NRG_FOOD": "All-items excl. energy, food, alcohol & tobacco (Core)",
-    "FOOD": "Food, alcohol & tobacco",
-    "FOOD_P": "Processed food, alcohol & tobacco",
-    "FOOD_NP": "Unprocessed food",
-    "NRG": "Energy",
-    "IGD_NNRG": "Non-energy industrial goods",
-    "SERV": "Services",
-}
-
-# The 4 headline components + All-items HICP used in Eurostat's bar chart
-MAIN_FOUR_COMPONENTS: list[str] = [
-    "NRG",
-    "SERV",
-    "FOOD",
-    "IGD_NNRG",
-]
-
-# Top-level COICOP 2018 divisions (2-digit)
-COICOP_DIVISIONS: dict[str, str] = {
-    "CP01": "01 - Food & non-alcoholic beverages",
-    "CP02": "02 - Alcoholic beverages, tobacco & narcotics",
-    "CP03": "03 - Clothing & footwear",
-    "CP04": "04 - Housing, water, electricity, gas & fuels",
-    "CP05": "05 - Furnishings & household equipment",
-    "CP06": "06 - Health",
-    "CP07": "07 - Transport",
-    "CP08": "08 - Information & communication",
-    "CP09": "09 - Recreation, sport & culture",
-    "CP10": "10 - Education services",
-    "CP11": "11 - Restaurants & accommodation services",
-    "CP12": "12 - Insurance & financial services",
-    "CP13": "13 - Personal care, social protection & misc.",
-}
-
-ALL_COMPONENTS: dict[str, str] = {
-    **FLASH_TABLE_COMPONENTS,
-    **COICOP_DIVISIONS,
-}
 
 # Euro area 21 countries (from 1 January 2026, including Bulgaria) in Eurostat order
 EA21_COUNTRIES: list[str] = [
@@ -82,7 +35,6 @@ EA21_COUNTRIES: list[str] = [
 
 NON_EURO_EU_COUNTRIES: list[str] = ["CZ", "DK", "HU", "PL", "RO", "SE"]
 EU27_COUNTRIES: list[str] = EA21_COUNTRIES + NON_EURO_EU_COUNTRIES
-
 OTHER_COUNTRIES: list[str] = ["IS", "NO", "CH", "UK", "TR", "RS", "US"]
 
 GEO_LABELS: dict[str, str] = {
@@ -134,6 +86,167 @@ GEO_PRESETS: dict[str, list[str]] = {
     "Nordics + Euro area": ["EA", "FI", "SE", "DK", "NO", "IS"],
 }
 
+# ---------------------------------------------------------------------------
+# Inflation (HICP) Codebooks (prc_hicp_minr / prc_hicp_iw)
+# ---------------------------------------------------------------------------
+
+UNITS: dict[str, str] = {
+    "RCH_A": "Annual rate of change (%)",
+    "RCH_M": "Monthly rate of change (%)",
+    "RCH_MV12MAVR": "12-month moving average rate (%)",
+    "I25": "Index (2025 = 100)",
+    "I15": "Index (2015 = 100)",
+}
+
+# Exact 10 rows shown in Eurostat's Euro area flash-estimate Table 1
+FLASH_TABLE_COMPONENTS: dict[str, str] = {
+    "TOTAL": "All-items HICP",
+    "TOT_X_NRG": "All-items excl. energy",
+    "TOT_X_NRG_FOOD_NP": "All-items excl. energy & unprocessed food",
+    "TOT_X_NRG_FOOD": "All-items excl. energy, food, alcohol & tobacco (Core)",
+    "FOOD": "Food, alcohol & tobacco",
+    "FOOD_P": "Processed food, alcohol & tobacco",
+    "FOOD_NP": "Unprocessed food",
+    "NRG": "Energy",
+    "IGD_NNRG": "Non-energy industrial goods",
+    "SERV": "Services",
+}
+
+MAIN_FOUR_COMPONENTS: list[str] = ["NRG", "SERV", "FOOD", "IGD_NNRG"]
+
+COICOP_DIVISIONS: dict[str, str] = {
+    "CP01": "01 - Food & non-alcoholic beverages",
+    "CP02": "02 - Alcoholic beverages, tobacco & narcotics",
+    "CP03": "03 - Clothing & footwear",
+    "CP04": "04 - Housing, water, electricity, gas & fuels",
+    "CP05": "05 - Furnishings & household equipment",
+    "CP06": "06 - Health",
+    "CP07": "07 - Transport",
+    "CP08": "08 - Information & communication",
+    "CP09": "09 - Recreation, sport & culture",
+    "CP10": "10 - Education services",
+    "CP11": "11 - Restaurants & accommodation services",
+    "CP12": "12 - Insurance & financial services",
+    "CP13": "13 - Personal care, social protection & misc.",
+}
+
+ALL_COMPONENTS: dict[str, str] = {
+    **FLASH_TABLE_COMPONENTS,
+    **COICOP_DIVISIONS,
+}
+
+# ---------------------------------------------------------------------------
+# GDP Codebooks (namq_10_gdp)
+# ---------------------------------------------------------------------------
+
+GDP_UNITS: dict[str, str] = {
+    "CLV_PCH_SM": "Real GDP growth YoY (% vs. same quarter prev. year)",
+    "CLV_PCH_PRE": "Real GDP growth QoQ (% vs. previous quarter)",
+    "CLV_I20": "Real GDP index (chain-linked, 2020 = 100)",
+    "CLV20_MEUR": "Real GDP volume (2020 chain-linked, million EUR)",
+    "CP_MEUR": "Nominal GDP (current prices, million EUR)",
+    "PD_PCH_SM_EUR": "GDP price deflator YoY (%)",
+}
+
+GDP_CONTRIBUTION_UNITS: dict[str, str] = {
+    "CON_PPCH_SM": "Contribution to YoY GDP growth (percentage points)",
+    "CON_PPCH_PRE": "Contribution to QoQ GDP growth (percentage points)",
+}
+
+GDP_ITEMS: dict[str, str] = {
+    "B1GQ": "Gross domestic product (GDP)",
+    "P31_S14_S15": "Household & NPISH consumption",
+    "P3_S13": "Government final consumption",
+    "P51G": "Gross fixed capital formation (Investment)",
+    "P6": "Exports of goods & services",
+    "P7": "Imports of goods & services",
+    "P6X7": "Net exports (Exports minus imports)",
+    "D1": "Compensation of employees",
+}
+
+GDP_EXPENDITURE_CONTRIB_ITEMS: list[str] = [
+    "P31_S14_S15",
+    "P3_S13",
+    "P51G",
+    "P6X7",
+]
+
+# ---------------------------------------------------------------------------
+# Wages & Labour Costs Codebooks (lc_lci_r2_q)
+# ---------------------------------------------------------------------------
+
+WAGE_UNITS: dict[str, str] = {
+    "PCH_SM": "Annual change YoY (% vs. same quarter prev. year)",
+    "PCH_PRE": "Quarterly change QoQ (% vs. previous quarter)",
+    "I20": "Labour cost index (2020 = 100)",
+}
+
+# Recommended seasonal/calendar adjustment for each LCI unit
+WAGE_UNIT_SADJ: dict[str, str] = {
+    "PCH_SM": "CA",    # Eurostat headline release: Calendar adjusted YoY
+    "PCH_PRE": "SCA",  # Seasonally & calendar adjusted QoQ
+    "I20": "SCA",      # Seasonally & calendar adjusted Index
+}
+
+WAGE_COMPONENTS: dict[str, str] = {
+    "D11": "Wages and salaries",
+    "D1_D4_MD5": "Total labour cost",
+    "D12_D4_MD5": "Non-wage labour costs",
+    "D1_D4_MD5_XB": "Total labour cost excl. bonuses",
+}
+
+WAGE_SECTORS: dict[str, str] = {
+    "B-S": "Whole economy (Industry, construction & services)",
+    "B-N": "Business economy",
+    "B-E": "Industry (excl. construction)",
+    "C": "Manufacturing",
+    "F": "Construction",
+    "G-N": "Business services",
+    "O-S": "Non-business / public services (Admin, Education, Health)",
+}
+
+# ---------------------------------------------------------------------------
+# Unemployment Codebooks (une_rt_m)
+# ---------------------------------------------------------------------------
+
+UNEMPLOYMENT_AGES: dict[str, str] = {
+    "TOTAL": "Total unemployment rate (% of labour force)",
+    "Y_LT25": "Youth unemployment rate (< 25 years, %)",
+    "Y25-74": "Adult unemployment rate (25–74 years, %)",
+}
+
+# ---------------------------------------------------------------------------
+# Productivity, ULC & Profit/Wage Share Codebooks
+# ---------------------------------------------------------------------------
+
+PRODUCTIVITY_ITEMS: dict[str, str] = {
+    "RLPR_PER": "Real labour productivity per person",
+    "RLPR_HW": "Real labour productivity per hour worked",
+    "NULC_PER": "Nominal unit labour cost (per person)",
+    "NULC_HW": "Nominal unit labour cost (per hour worked)",
+}
+
+PRODUCTIVITY_UNITS: dict[str, str] = {
+    "PCH_SM": "Annual change YoY (% vs. same quarter prev. year)",
+    "PCH_PRE": "Quarterly change QoQ (% vs. previous quarter)",
+    "I20": "Index (2020 = 100)",
+    "I15": "Index (2015 = 100)",
+}
+
+INCOME_SHARE_ITEMS: dict[str, str] = {
+    "D1": "Wage share (Compensation of employees, % of GDP)",
+    "B2A3G": "Profit share (Gross operating surplus & mixed income, % of GDP)",
+    "D2X3": "Net taxes on production & imports (% of GDP)",
+}
+
+CORP_PROFIT_ITEM = "B2G_B3G_RAT_S11"
+CORP_PROFIT_LABEL = "Non-financial corporations gross profit share (% of GVA)"
+
+
+# ---------------------------------------------------------------------------
+# Core API container & JSON-stat 2.0 parser
+# ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class EurostatResponse:
@@ -151,11 +264,60 @@ def build_query_url(dataset: str, params: Sequence[tuple[str, str]]) -> str:
     return f"{EUROSTAT_API_BASE}/{dataset}?{urlencode(params)}"
 
 
+def parse_eurostat_time(series: pd.Series) -> pd.Series:
+    """Parse Eurostat time strings (``YYYY-MM``, ``YYYY-Q#``, or ``YYYY``) to timestamps."""
+    if series.empty:
+        return pd.Series(dtype="datetime64[ns]")
+    sample = str(series.dropna().iloc[0]) if not series.dropna().empty else ""
+    if "-Q" in sample:
+        # Quarter-end timestamps so quarterly & monthly lines align cleanly
+        return (
+            pd.PeriodIndex(series.str.replace("-", "", regex=False), freq="Q")
+            .to_timestamp(how="end")
+            .normalize()
+        )
+    if "-" in sample:
+        return pd.to_datetime(series, format="%Y-%m", errors="coerce")
+    return pd.to_datetime(series, format="%Y", errors="coerce")
+
+
+def month_to_quarter(ym: str) -> str:
+    """Convert ``YYYY-MM`` to ``YYYY-Q#``."""
+    year, month = int(ym[:4]), int(ym[5:7])
+    q = (month - 1) // 3 + 1
+    return f"{year}-Q{q}"
+
+
+def _map_ea_to_ea21_params(geos: Iterable[str]) -> tuple[list[str], bool]:
+    """For datasets where the latest Euro area aggregate is ``EA21`` rather than ``EA``.
+
+    Returns the deduplicated geo list to send to Eurostat and whether ``EA`` was requested.
+    """
+    raw = list(dict.fromkeys(geos))
+    has_ea = "EA" in raw
+    mapped: list[str] = []
+    for g in raw:
+        mapped.append("EA21" if g == "EA" else g)
+    return list(dict.fromkeys(mapped)), has_ea
+
+
+def _restore_ea_alias(df: pd.DataFrame, requested_geos: Sequence[str]) -> pd.DataFrame:
+    """If the user selected ``EA`` (not ``EA21``), relabel ``EA21`` rows as ``EA`` for consistency."""
+    if df.empty or "geo" not in df.columns:
+        return df
+    if "EA" in requested_geos and "EA21" not in requested_geos:
+        df = df.copy()
+        mask = df["geo"] == "EA21"
+        df.loc[mask, "geo"] = "EA"
+        df.loc[mask, "geo_name"] = GEO_LABELS["EA"]
+    return df
+
+
 def parse_jsonstat(payload: dict) -> pd.DataFrame:
     """Decode a Eurostat JSON-stat 2.0 response into a tidy pandas DataFrame.
 
     Preserves both numeric ``value`` and Eurostat status ``flag`` (e.g. ``'e'`` for
-    estimated values).
+    estimated values, ``'p'`` for provisional).
     """
     dim_ids: list[str] = payload.get("id", [])
     sizes: list[int] = payload.get("size", [])
@@ -166,7 +328,6 @@ def parse_jsonstat(payload: dict) -> pd.DataFrame:
     if not dim_ids or not sizes:
         return pd.DataFrame()
 
-    # Build ordered category code & label lists for each dimension
     dim_codes: list[list[str]] = []
     dim_labels: list[dict[str, str]] = []
     for dim_id in dim_ids:
@@ -181,7 +342,6 @@ def parse_jsonstat(payload: dict) -> pd.DataFrame:
         dim_codes.append(ordered_codes)
         dim_labels.append(cat.get("label", {}))
 
-    # Normalize values & status into dict keyed by integer flat index
     if isinstance(raw_values, list):
         val_map = {i: v for i, v in enumerate(raw_values) if v is not None}
     elif isinstance(raw_values, dict):
@@ -196,11 +356,11 @@ def parse_jsonstat(payload: dict) -> pd.DataFrame:
     else:
         status_map = {}
 
-    # Compute row-major strides for flat-index lookup
     strides = [1] * len(sizes)
     for i in range(len(sizes) - 2, -1, -1):
         strides[i] = strides[i + 1] * sizes[i + 1]
 
+    label_dims = {"geo", "coicop18", "unit", "na_item", "lcstruct", "nace_r2", "age"}
     records: list[dict] = []
     for flat_idx, val in val_map.items():
         rem = flat_idx
@@ -210,7 +370,7 @@ def parse_jsonstat(payload: dict) -> pd.DataFrame:
             rem = rem % strides[i]
             code = dim_codes[i][pos]
             row[dim_id] = code
-            if dim_id in ("geo", "coicop18", "unit"):
+            if dim_id in label_dims:
                 row[f"{dim_id}_label"] = dim_labels[i].get(code, code)
         row["value"] = float(val)
         row["flag"] = status_map.get(flat_idx, "")
@@ -220,24 +380,31 @@ def parse_jsonstat(payload: dict) -> pd.DataFrame:
     if df.empty:
         return df
 
-    # Apply cleaner, human-friendly labels where available
     if "geo" in df.columns:
         df["geo_name"] = df["geo"].map(lambda c: GEO_LABELS.get(c, c))
     if "coicop18" in df.columns:
         df["component_name"] = df["coicop18"].map(
             lambda c: ALL_COMPONENTS.get(c, c)
         )
-        # Fallback to Eurostat's label if not in our short-name map
         if "coicop18_label" in df.columns:
             mask = df["component_name"] == df["coicop18"]
             df.loc[mask, "component_name"] = df.loc[mask, "coicop18_label"]
-
+    if "na_item" in df.columns:
+        all_na_items = {
+            **GDP_ITEMS,
+            **PRODUCTIVITY_ITEMS,
+            **INCOME_SHARE_ITEMS,
+            CORP_PROFIT_ITEM: CORP_PROFIT_LABEL,
+        }
+        df["item_name"] = df["na_item"].map(lambda c: all_na_items.get(c, c))
+    if "lcstruct" in df.columns:
+        df["lcstruct_name"] = df["lcstruct"].map(lambda c: WAGE_COMPONENTS.get(c, c))
+    if "nace_r2" in df.columns:
+        df["sector_name"] = df["nace_r2"].map(lambda c: WAGE_SECTORS.get(c, c))
+    if "age" in df.columns:
+        df["age_name"] = df["age"].map(lambda c: UNEMPLOYMENT_AGES.get(c, c))
     if "time" in df.columns:
-        sample = str(df["time"].iloc[0])
-        if "-" in sample:
-            df["date"] = pd.to_datetime(df["time"], format="%Y-%m", errors="coerce")
-        else:
-            df["date"] = pd.to_datetime(df["time"], format="%Y", errors="coerce")
+        df["date"] = parse_eurostat_time(df["time"])
 
     return df
 
@@ -270,6 +437,11 @@ def _request_eurostat(
     )
 
 
+# ---------------------------------------------------------------------------
+# 1. Inflation (HICP) API Fetchers
+# ---------------------------------------------------------------------------
+
+
 def fetch_hicp_rates(
     geos: Iterable[str],
     components: Iterable[str],
@@ -277,21 +449,7 @@ def fetch_hicp_rates(
     since: str | None = None,
     until: str | None = None,
 ) -> EurostatResponse:
-    """Fetch monthly HICP inflation rates or indices from ``prc_hicp_minr``.
-
-    Parameters
-    ----------
-    geos:
-        Eurostat geo codes (e.g. ``["EA", "DE", "FR"]``).
-    components:
-        COICOP 2018 codes (e.g. ``["TOTAL", "NRG", "SERV"]``).
-    units:
-        One or more unit codes from :data:`UNITS`.
-    since:
-        Start period in ``YYYY-MM`` format (inclusive).
-    until:
-        End period in ``YYYY-MM`` format (inclusive).
-    """
+    """Fetch monthly HICP inflation rates or indices from ``prc_hicp_minr``."""
     params: list[tuple[str, str]] = [("lang", "EN")]
     for g in dict.fromkeys(geos):
         params.append(("geo", g))
@@ -350,11 +508,313 @@ def fetch_available_months(geo: str = "EA") -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Formatting & Eurostat-style table builders
+# 2. GDP API Fetchers (namq_10_gdp)
 # ---------------------------------------------------------------------------
 
+
+def fetch_gdp_data(
+    geos: Iterable[str],
+    na_items: Iterable[str] = ("B1GQ",),
+    units: Iterable[str] = ("CLV_PCH_SM", "CLV_PCH_PRE"),
+    since_quarter: str | None = None,
+    until_quarter: str | None = None,
+    s_adj: str = "SCA",
+) -> EurostatResponse:
+    """Fetch quarterly GDP and national accounts components from ``namq_10_gdp``."""
+    params: list[tuple[str, str]] = [("lang", "EN"), ("s_adj", s_adj)]
+    for g in dict.fromkeys(geos):
+        params.append(("geo", g))
+    for item in dict.fromkeys(na_items):
+        params.append(("na_item", item))
+    for u in dict.fromkeys(units):
+        params.append(("unit", u))
+    if since_quarter:
+        params.append(("sinceTimePeriod", since_quarter))
+    if until_quarter:
+        params.append(("untilTimePeriod", until_quarter))
+
+    res = _request_eurostat("namq_10_gdp", params)
+    if not res.data.empty and "date" in res.data.columns:
+        res = EurostatResponse(
+            data=res.data.sort_values(["geo", "na_item", "unit", "date"]).reset_index(
+                drop=True
+            ),
+            dataset=res.dataset,
+            updated=res.updated,
+            label=res.label,
+            request_url=res.request_url,
+        )
+    return res
+
+
+# ---------------------------------------------------------------------------
+# 3. Wages & Labour Cost API Fetchers (lc_lci_r2_q)
+# ---------------------------------------------------------------------------
+
+
+def fetch_wages_data(
+    geos: Iterable[str],
+    lcstructs: Iterable[str] = ("D11", "D1_D4_MD5", "D12_D4_MD5"),
+    sectors: Iterable[str] = ("B-S",),
+    units: Iterable[str] = ("PCH_SM", "PCH_PRE", "I20"),
+    since_quarter: str | None = None,
+    until_quarter: str | None = None,
+) -> EurostatResponse:
+    """Fetch quarterly wages & labour cost index from ``lc_lci_r2_q``.
+
+    Automatically selects Eurostat's headline adjustment per unit:
+    - ``CA`` (Calendar adjusted) for YoY rates (``PCH_SM``)
+    - ``SCA`` (Seasonally & calendar adjusted) for QoQ rates (``PCH_PRE``) and Index (``I20``)
+
+    Maps ``EA`` to ``EA21`` when querying so the latest Euro area quarter is included,
+    and restores the ``EA`` code for seamless alignment with HICP data.
+    """
+    req_geos = list(dict.fromkeys(geos))
+    api_geos, _ = _map_ea_to_ea21_params(req_geos)
+
+    # Fetch both CA and SCA so we pick the right adjustment per unit in one API call
+    needed_sadj = sorted({WAGE_UNIT_SADJ.get(u, "SCA") for u in units})
+    params: list[tuple[str, str]] = [("lang", "EN")]
+    for sa in needed_sadj:
+        params.append(("s_adj", sa))
+    for g in api_geos:
+        params.append(("geo", g))
+    for lc in dict.fromkeys(lcstructs):
+        params.append(("lcstruct", lc))
+    for sec in dict.fromkeys(sectors):
+        params.append(("nace_r2", sec))
+    for u in dict.fromkeys(units):
+        params.append(("unit", u))
+    if since_quarter:
+        params.append(("sinceTimePeriod", since_quarter))
+    if until_quarter:
+        params.append(("untilTimePeriod", until_quarter))
+
+    res = _request_eurostat("lc_lci_r2_q", params)
+    df = res.data
+    if not df.empty:
+        # Keep the canonical s_adj for each unit (e.g., CA for PCH_SM, SCA for PCH_PRE/I20)
+        keep_mask = df.apply(
+            lambda r: r["s_adj"] == WAGE_UNIT_SADJ.get(r["unit"], "SCA"), axis=1
+        )
+        df = df[keep_mask].copy()
+        df = _restore_ea_alias(df, req_geos)
+        if not df.empty and "date" in df.columns:
+            df = df.sort_values(
+                ["geo", "nace_r2", "lcstruct", "unit", "date"]
+            ).reset_index(drop=True)
+
+    return EurostatResponse(
+        data=df,
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 4. Unemployment API Fetcher (une_rt_m)
+# ---------------------------------------------------------------------------
+
+
+def fetch_unemployment_data(
+    geos: Iterable[str],
+    ages: Iterable[str] = ("TOTAL", "Y_LT25"),
+    since: str | None = None,
+    until: str | None = None,
+) -> EurostatResponse:
+    """Fetch monthly seasonally adjusted unemployment rate (%) from ``une_rt_m``.
+
+    Maps ``EA`` to ``EA21`` because ``une_rt_m`` publishes the Euro area series under
+    ``EA21``.
+    """
+    req_geos = list(dict.fromkeys(geos))
+    api_geos, _ = _map_ea_to_ea21_params(req_geos)
+
+    params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("s_adj", "SA"),
+        ("sex", "T"),
+        ("unit", "PC_ACT"),
+    ]
+    for g in api_geos:
+        params.append(("geo", g))
+    for a in dict.fromkeys(ages):
+        params.append(("age", a))
+    if since:
+        params.append(("sinceTimePeriod", since))
+    if until:
+        params.append(("untilTimePeriod", until))
+
+    res = _request_eurostat("une_rt_m", params)
+    df = _restore_ea_alias(res.data, req_geos)
+    if not df.empty and "date" in df.columns:
+        df = df.sort_values(["geo", "age", "date"]).reset_index(drop=True)
+
+    return EurostatResponse(
+        data=df,
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. Productivity, ULC & Profit/Wage Share API Fetchers
+# ---------------------------------------------------------------------------
+
+
+def fetch_productivity_data(
+    geos: Iterable[str],
+    na_items: Iterable[str] = ("RLPR_PER", "RLPR_HW", "NULC_PER", "NULC_HW"),
+    units: Iterable[str] = ("PCH_SM", "PCH_PRE", "I20"),
+    since_quarter: str | None = None,
+    until_quarter: str | None = None,
+    s_adj: str = "SCA",
+) -> EurostatResponse:
+    """Fetch quarterly labour productivity and unit labour costs from ``namq_10_lp_ulc``."""
+    params: list[tuple[str, str]] = [("lang", "EN"), ("s_adj", s_adj)]
+    for g in dict.fromkeys(geos):
+        params.append(("geo", g))
+    for item in dict.fromkeys(na_items):
+        params.append(("na_item", item))
+    for u in dict.fromkeys(units):
+        params.append(("unit", u))
+    if since_quarter:
+        params.append(("sinceTimePeriod", since_quarter))
+    if until_quarter:
+        params.append(("untilTimePeriod", until_quarter))
+
+    res = _request_eurostat("namq_10_lp_ulc", params)
+    if not res.data.empty and "date" in res.data.columns:
+        res = EurostatResponse(
+            data=res.data.sort_values(["geo", "na_item", "unit", "date"]).reset_index(
+                drop=True
+            ),
+            dataset=res.dataset,
+            updated=res.updated,
+            label=res.label,
+            request_url=res.request_url,
+        )
+    return res
+
+
+def fetch_income_shares_data(
+    geos: Iterable[str],
+    since_quarter: str | None = None,
+    until_quarter: str | None = None,
+    s_adj: str = "SCA",
+) -> EurostatResponse:
+    """Fetch total-economy wage share (``D1``), profit share (``B2A3G``), and net taxes
+    (``D2X3``) as ``% of GDP`` (``PC_GDP``) from ``namq_10_gdp``.
+    """
+    return fetch_gdp_data(
+        geos=geos,
+        na_items=("D1", "B2A3G", "D2X3"),
+        units=("PC_GDP",),
+        since_quarter=since_quarter,
+        until_quarter=until_quarter,
+        s_adj=s_adj,
+    )
+
+
+def fetch_corp_profit_share_data(
+    geos: Iterable[str],
+    since_quarter: str | None = None,
+    until_quarter: str | None = None,
+    s_adj: str = "SCA",
+) -> EurostatResponse:
+    """Fetch non-financial corporations gross profit share (``B2G_B3G_RAT_S11``, % of GVA)
+    from ``nasq_10_ki``. Maps ``EA`` to ``EA21`` for seamless alignment.
+    """
+    req_geos = list(dict.fromkeys(geos))
+    api_geos, _ = _map_ea_to_ea21_params(req_geos)
+
+    params: list[tuple[str, str]] = [
+        ("lang", "EN"),
+        ("s_adj", s_adj),
+        ("unit", "PC"),
+        ("sector", "S11"),
+        ("na_item", CORP_PROFIT_ITEM),
+    ]
+    for g in api_geos:
+        params.append(("geo", g))
+    if since_quarter:
+        params.append(("sinceTimePeriod", since_quarter))
+    if until_quarter:
+        params.append(("untilTimePeriod", until_quarter))
+
+    res = _request_eurostat("nasq_10_ki", params)
+    df = _restore_ea_alias(res.data, req_geos)
+    if not df.empty and "date" in df.columns:
+        df = df.sort_values(["geo", "date"]).reset_index(drop=True)
+
+    return EurostatResponse(
+        data=df,
+        dataset=res.dataset,
+        updated=res.updated,
+        label=res.label,
+        request_url=res.request_url,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Derived Macro Calculations (Real Wages & Quarterly HICP)
+# ---------------------------------------------------------------------------
+
+
+def compute_real_wage_growth(
+    wages_df: pd.DataFrame,
+    hicp_df: pd.DataFrame,
+    lcstruct: str = "D11",
+    sector: str = "B-S",
+) -> pd.DataFrame:
+    """Compute approximate quarterly real wage growth (% YoY).
+
+    Averages monthly HICP annual rates (``RCH_A``, ``TOTAL``) by quarter and computes:
+        ``real_wage_yoy = nominal_wage_yoy - hicp_quarterly_yoy``
+    """
+    if wages_df.empty or hicp_df.empty:
+        return pd.DataFrame()
+
+    w_sub = wages_df[
+        (wages_df["unit"] == "PCH_SM")
+        & (wages_df["lcstruct"] == lcstruct)
+        & (wages_df["nace_r2"] == sector)
+    ][["geo", "geo_name", "time", "date", "value"]].rename(
+        columns={"value": "nominal_wage_yoy"}
+    )
+
+    h_sub = hicp_df[
+        (hicp_df["unit"] == "RCH_A") & (hicp_df["coicop18"] == "TOTAL")
+    ].copy()
+    if w_sub.empty or h_sub.empty:
+        return pd.DataFrame()
+
+    h_sub["quarter"] = h_sub["time"].map(month_to_quarter)
+    h_q = (
+        h_sub.groupby(["geo", "quarter"], as_index=False)["value"]
+        .mean()
+        .rename(columns={"quarter": "time", "value": "hicp_yoy"})
+    )
+
+    merged = w_sub.merge(h_q, on=["geo", "time"], how="inner")
+    if merged.empty:
+        return pd.DataFrame()
+
+    merged["real_wage_yoy"] = merged["nominal_wage_yoy"] - merged["hicp_yoy"]
+    return merged.sort_values(["geo", "date"]).reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------------
+# Formatting & Eurostat-style Table Builders
+# ---------------------------------------------------------------------------
+
+
 def format_rate(value: float | None, flag: str = "", decimals: int = 1) -> str:
-    """Format a numeric inflation rate with optional Eurostat flag (e.g. ``3.7e``)."""
+    """Format a numeric rate with optional Eurostat flag (e.g. ``3.7e``)."""
     if value is None or pd.isna(value):
         return "—"
     suffix = flag if flag else ""
@@ -377,15 +837,7 @@ def build_flash_components_table(
     component_order: Sequence[str] | None = None,
     n_recent_months: int = 6,
 ) -> pd.DataFrame:
-    """Build a Eurostat Table 1-style summary of inflation components & weights.
-
-    Includes:
-    - Component name
-    - Item weight (‰) for the reference year
-    - Year-ago month (same month previous year, if present in ``rates_df``)
-    - Last ``n_recent_months`` annual rates up to ``ref_month``
-    - Monthly rate for ``ref_month``
-    """
+    """Build a Eurostat Table 1-style summary of inflation components & weights."""
     if rates_df.empty:
         return pd.DataFrame()
 
@@ -417,7 +869,6 @@ def build_flash_components_table(
             (weights_df["geo"] == geo) & (weights_df["time"].astype(str) == ref_year)
         ]
         if w_sub.empty:
-            # Fall back to latest available weight year for this geo
             w_geo = weights_df[weights_df["geo"] == geo]
             if not w_geo.empty:
                 latest_yr = w_geo["time"].astype(str).max()
@@ -434,7 +885,6 @@ def build_flash_components_table(
         ]
         component_order = list(component_order) + extras
 
-    # Index lookup maps
     ann_map = {
         (r.coicop18, r.time): (r.value, r.flag)
         for r in annual.itertuples(index=False)
@@ -474,7 +924,7 @@ def build_country_comparison_table(
     ref_month: str,
     n_recent_months: int = 6,
 ) -> pd.DataFrame:
-    """Build a Eurostat Table 2-style comparison table across countries."""
+    """Build a Eurostat Table 2-style comparison table across countries (HICP)."""
     if rates_df.empty:
         return pd.DataFrame()
 
@@ -520,6 +970,64 @@ def build_country_comparison_table(
             row[_format_month_col(m)] = format_rate(val, flag)
         m_val, m_flag = mon_map.get((g, ref_month), (None, ""))
         row[f"Monthly ({_format_month_col(ref_month)})"] = format_rate(m_val, m_flag)
+        rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def build_quarterly_table(
+    df: pd.DataFrame,
+    row_col: str,
+    row_labels: dict[str, str],
+    row_order: Sequence[str],
+    yoy_unit: str,
+    qoq_unit: str | None = None,
+    ref_quarter: str | None = None,
+    n_recent_quarters: int = 6,
+    index_col_name: str = "Item",
+) -> pd.DataFrame:
+    """Build a Eurostat-style quarterly summary table (YoY across recent quarters + latest QoQ)."""
+    if df.empty:
+        return pd.DataFrame()
+
+    yoy_df = df[df["unit"] == yoy_unit]
+    if yoy_df.empty:
+        return pd.DataFrame()
+
+    avail_q = sorted(yoy_df["time"].unique().tolist())
+    if ref_quarter:
+        avail_q = [q for q in avail_q if q <= ref_quarter]
+    if not avail_q:
+        return pd.DataFrame()
+
+    latest_q = avail_q[-1]
+    display_q = avail_q[-n_recent_quarters:]
+
+    yoy_map = {
+        (getattr(r, row_col), r.time): (r.value, r.flag)
+        for r in yoy_df.itertuples(index=False)
+    }
+
+    qoq_map: dict[tuple[str, str], tuple[float, str]] = {}
+    if qoq_unit:
+        qoq_df = df[df["unit"] == qoq_unit]
+        qoq_map = {
+            (getattr(r, row_col), r.time): (r.value, r.flag)
+            for r in qoq_df.itertuples(index=False)
+        }
+
+    present_keys = set(df[row_col].unique())
+    rows: list[dict] = []
+    for key in row_order:
+        if key not in present_keys:
+            continue
+        row: dict[str, str] = {index_col_name: row_labels.get(key, key)}
+        for q in display_q:
+            val, flag = yoy_map.get((key, q), (None, ""))
+            row[q] = format_rate(val, flag)
+        if qoq_unit:
+            q_val, q_flag = qoq_map.get((key, latest_q), (None, ""))
+            row[f"QoQ ({latest_q})"] = format_rate(q_val, q_flag)
         rows.append(row)
 
     return pd.DataFrame(rows)

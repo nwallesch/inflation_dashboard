@@ -1,22 +1,39 @@
-# Eurostat HICP Inflation Dashboard
+# Eurostat Macroeconomic Dashboard
 
-An interactive Python web dashboard built with **Streamlit** and **Plotly** that pulls live Harmonised Index of Consumer Prices (HICP) data directly from the **Eurostat Dissemination Statistics API v1.0** (`prc_hicp_minr` and `prc_hicp_iw`).
+An interactive Python web dashboard built with **Streamlit** and **Plotly** that pulls live European macroeconomic indicators directly from the **Eurostat Dissemination Statistics API v1.0** (JSON-stat 2.0 format).
 
-## Features
+## Dashboard Sections
 
-- **Direct Eurostat API Integration (`eurostat_client.py`):** Queries Eurostat's JSON-stat 2.0 endpoints live, parses multi-dimensional observations into tidy `pandas` DataFrames, and preserves official Eurostat flags (such as `e` for flash estimates).
-- **Interactive On-Page Filtering:** Select custom time periods, focus region/country (Euro area `EA`, `EU27`, or any individual country), country presets (EA21, Big 4, EU27, DACH, Nordics), metrics (Annual rate, Monthly rate, 12-month moving average, Index 2025=100, Index 2015=100), and COICOP 2018 categories.
-- **Eurostat Release View:** Mirrors Eurostat's Euro indicators flash estimate layout with KPI cards, headline vs. main-component horizontal bar chart, Table 1 (components & item weights in ‰), and Table 2 (country comparison).
-- **Time Series & Weighted Contributions:** Multi-country and multi-component trend lines (with optional 2.0% ECB target reference line) plus a stacked percentage-point contribution chart computed from HICP item weights.
-- **Country Ranking, Momentum & Heatmap:** Sorted country rankings, an Annual vs. Monthly momentum scatter plot, and a Countries × Months heatmap.
-- **CSV Export & API Transparency:** One-click CSV downloads for tables and raw filtered data, plus exact reproducible Eurostat API query URLs.
+1. **📊 Inflation (HICP)** — `prc_hicp_minr` & `prc_hicp_iw`
+   - Eurostat Euro-indicators release view (headline KPIs, component bar chart, Table 1 with item weights in ‰, Table 2 country comparison with `e` estimated flags).
+   - Multi-country & component time-series trends (Annual, Monthly, 12-month moving average, Index `2025=100` / `2015=100`), COICOP 2018 divisions (`CP01`–`CP13`), weighted percentage-point contributions, country rankings, momentum scatter plot, and heatmap.
+2. **🏛️ GDP & Growth** — `namq_10_gdp`
+   - Seasonally & calendar adjusted (`SCA`) quarterly Real GDP growth (YoY & QoQ), expenditure components (Household Consumption, Government Consumption, Investment/GFCF, Exports, Imports), GDP Deflator, and official Eurostat percentage-point growth contributions (`CON_PPCH_SM` / `CON_PPCH_PRE`).
+   - Country rankings, YoY vs. QoQ momentum scatter plot, and Country × Quarter heatmap.
+3. **💼 Wages & Labour Costs** — `lc_lci_r2_q` + `prc_hicp_minr`
+   - Quarterly Wages & Salaries (`D11`), Total Labour Cost (`D1_D4_MD5`), and Non-Wage Labour Costs (`D12_D4_MD5`) across NACE Rev. 2 economic sectors (`B-S`, `B-N`, `B-E`, `C`, `F`, `G-N`, `O-S`).
+   - **Estimated Real Wage Growth** computed in Python by matching quarterly nominal wage growth against quarterly-averaged HICP inflation.
+4. **⚙️ Productivity & Income Shares** — `namq_10_lp_ulc`, `namq_10_gdp` (`PC_GDP`), & `nasq_10_ki`
+   - **Wage Share & Profit Share of GDP:** Economy-wide Compensation of employees (`D1`, % of GDP), Gross operating surplus & mixed income (`B2A3G`, % of GDP), Net taxes (`D2X3`), plus Eurostat's Non-Financial Corporations Gross Profit Share (`B2G_B3G_RAT_S11`, % of GVA).
+   - **Labour Productivity & Unit Labour Costs:** Real labour productivity per person (`RLPR_PER`) and per hour worked (`RLPR_HW`) alongside Nominal Unit Labour Costs (`NULC_PER`, `NULC_HW`), plus a cross-country **Competitiveness Quadrant** (Productivity vs. ULC).
+5. **🧭 Macro Overview (Cross-Indicators)** — Combines Inflation, GDP, Wages, Productivity, Income Shares, and Monthly Unemployment (`une_rt_m`)
+   - 4-pillar macro scorecard & synchronized 2×2 macro monitor.
+   - **Growth vs. Inflation Quadrant** and **Empirical Phillips Curve Explorer** (over time & cross-country).
+   - Unified cross-country macroeconomic scorecard with CSV export and full API URL reproducibility.
 
 ## Project Structure
 
 ```text
 inflation_dashboard/
-├── app.py                  # Streamlit + Plotly interactive dashboard
-├── eurostat_client.py      # Eurostat JSON-stat 2.0 API client & table builders
+├── app.py                  # Main Streamlit entry point & sidebar filters
+├── eurostat_client.py      # Eurostat JSON-stat 2.0 API client & data processors
+├── views/
+│   ├── shared.py           # Shared Eurostat theme palette & cached API wrappers
+│   ├── inflation.py        # Inflation (HICP) section
+│   ├── gdp.py              # GDP & Economic Growth section
+│   ├── wages.py            # Wages & Labour Costs section
+│   ├── productivity.py     # Productivity, ULC & Profit/Wage Share section
+│   └── macro.py            # Macro Overview & Cross-Indicators section
 ├── requirements.txt        # Python dependencies
 ├── .streamlit/
 │   └── config.toml         # Eurostat-inspired light theme
@@ -44,13 +61,14 @@ inflation_dashboard/
    streamlit run app.py
    ```
 
-## Deploying to Streamlit Community Cloud
+## Eurostat Data Sources
 
-1. Push this repository to GitHub.
-2. Go to [share.streamlit.io](https://share.streamlit.io), connect your GitHub repository, and set the main file path to `app.py`.
-3. Streamlit Cloud will automatically install packages from `requirements.txt` and launch the app.
-
-## Data Sources
-
-- **HICP monthly data (rates & indices):** [`prc_hicp_minr`](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)
-- **HICP item weights (‰):** [`prc_hicp_iw`](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_iw/default/table?lang=en)
+| Indicator | Eurostat Dataset | Frequency |
+| :--- | :--- | :--- |
+| HICP inflation rates & indices | [`prc_hicp_minr`](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en) | Monthly |
+| HICP item weights (‰) | [`prc_hicp_iw`](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_iw/default/table?lang=en) | Annual |
+| GDP, expenditure & income shares | [`namq_10_gdp`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en) | Quarterly |
+| Wages & labour cost index | [`lc_lci_r2_q`](https://ec.europa.eu/eurostat/databrowser/view/lc_lci_r2_q/default/table?lang=en) | Quarterly |
+| Labour productivity & unit labour costs | [`namq_10_lp_ulc`](https://ec.europa.eu/eurostat/databrowser/view/namq_10_lp_ulc/default/table?lang=en) | Quarterly |
+| Corporate profit share (sector accounts) | [`nasq_10_ki`](https://ec.europa.eu/eurostat/databrowser/view/nasq_10_ki/default/table?lang=en) | Quarterly |
+| Unemployment rates (total & youth) | [`une_rt_m`](https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table?lang=en) | Monthly |
