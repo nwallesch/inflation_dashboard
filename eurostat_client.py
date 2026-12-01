@@ -321,6 +321,8 @@ def parse_eurostat_time(series: pd.Series) -> pd.Series:
             .normalize()
         )
     if "-" in sample:
+        if len(sample) == 10 and sample.count("-") == 2:
+            return pd.to_datetime(series, format="%Y-%m-%d", errors="coerce")
         return pd.to_datetime(series, format="%Y-%m", errors="coerce")
     return pd.to_datetime(series, format="%Y", errors="coerce")
 

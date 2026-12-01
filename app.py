@@ -16,6 +16,7 @@ from eurostat_client import GEO_LABELS, GEO_PRESETS
 from views.gdp import render_gdp_section
 from views.inflation import render_inflation_section
 from views.macro import render_macro_section
+from views.markets import render_markets_section
 from views.markups import render_markups_section
 from views.productivity import render_productivity_section
 from views.shared import cached_available_months
@@ -79,6 +80,7 @@ SECTIONS: list[str] = [
     "💼 Wages & Labour Costs",
     "⚙️ Productivity & Income Shares",
     "🏷️ Markups & Sellers' Inflation",
+    "📈 Financial Markets & Commodities",
     "🧭 Macro Overview",
 ]
 
@@ -207,6 +209,8 @@ elif active_section == SECTIONS[3]:
     )
 elif active_section == SECTIONS[4]:
     render_markups_section(focus_geo=focus_geo)
+elif active_section == SECTIONS[5]:
+    render_markets_section()
 else:
     render_macro_section(
         focus_geo=focus_geo,
