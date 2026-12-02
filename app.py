@@ -13,6 +13,7 @@ from __future__ import annotations
 import streamlit as st
 
 from eurostat_client import GEO_LABELS, GEO_PRESETS
+from views.chatbot import render_chatbot_section, render_quick_ask_panel
 from views.gdp import render_gdp_section
 from views.inflation import render_inflation_section
 from views.macro import render_macro_section
@@ -82,6 +83,7 @@ SECTIONS: list[str] = [
     "🏷️ Markups & Sellers' Inflation",
     "📈 Financial Markets & Commodities",
     "🧭 Macro Overview",
+    "🤖 AI Macro Assistant",
 ]
 
 
@@ -211,8 +213,24 @@ elif active_section == SECTIONS[4]:
     render_markups_section(focus_geo=focus_geo)
 elif active_section == SECTIONS[5]:
     render_markets_section()
-else:
+elif active_section == SECTIONS[6]:
     render_macro_section(
+        focus_geo=focus_geo,
+        selected_geos=selected_geos,
+        start_month=start_month,
+        end_month=end_month,
+    )
+else:
+    render_chatbot_section(
+        focus_geo=focus_geo,
+        selected_geos=selected_geos,
+        start_month=start_month,
+        end_month=end_month,
+    )
+
+if active_section != SECTIONS[7]:
+    render_quick_ask_panel(
+        active_section=active_section,
         focus_geo=focus_geo,
         selected_geos=selected_geos,
         start_month=start_month,
