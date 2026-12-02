@@ -10,11 +10,15 @@ import requests
 from views.macro import _last_rate_move_date, _safe_provider_call
 from wages_analysis import (
     aggregate_monthly_hicp_to_quarterly,
+    chain_extend_sa_hicp,
+    compute_cumulative_real_wage_gaps,
     compute_wage_drift,
     compute_wages_productivity_panel,
+    seasonally_adjust_monthly_hicp,
 )
 from wages_data import (
     fetch_ecb_negotiated_wages,
+    fetch_ecb_sa_hicp_monthly,
     fetch_ecb_wage_tracker,
 )
 
@@ -142,3 +146,88 @@ def test_macro_overview_safe_provider_call_and_rate_move_date():
         index=pd.to_datetime(["2024-09-17", "2024-09-18", "2024-10-23", "2024-10-24", "2024-10-25"]),
     )
     assert _last_rate_move_date(s) == "2024-10-23"
+
+
+# ---------------------------------------------------------------------------
+# 4. Cumulative Real-Wage Gains/Losses & Exact Identity + Annual-Wage Scaling
+# ---------------------------------------------------------------------------
+
+
+def test_cumulative_real_wage_identity_and_annual_scaling():
+    # Anchor quarter (2021-Q4) + 4 subsequent quarters with constant -4.0 index-pt total gap
+    # (-2.5 domestic + -1.5 terms-of-trade = -4.0 total each quarter)
+    quarters = ["2021-Q4", "2022-Q1", "2022-Q2", "2022-Q3", "2022-Q4"]
+    panel = pd.DataFrame(
+        {
+            "quarter": quarters,
+            "prod_real_idx": [100.0, 100.0, 100.0, 100.0, 100.0],
+            "w_real_producer": [100.0, 97.5, 97.5, 97.5, 97.5],
+            "w_real_consumer": [100.0, 96.0, 96.0, 96.0, 96.0],
+        },
+        index=quarters,
+    )
+    cum = compute_cumulative_real_wage_gaps(panel, cum_start_quarter="2021-Q4")
+
+    # Anchor starts at 0.0
+    assert pytest.approx(cum.loc["2021-Q4", "cum_consumer_total_pct"], abs=1e-9) == 0.0
+
+    # Exact identity across every quarter: Total == Domestic + Terms-of-Trade (< 1e-9)
+    max_id_err = float(
+        (cum["cum_consumer_total_pct"] - (cum["cum_domestic_pct"] + cum["cum_tot_pct"])).abs().max()
+    )
+    assert max_id_err < 1e-9
+
+    # Exact months-of-pay conversion
+    max_mo_err = float((cum["equiv_months_pay"] - cum["cum_consumer_total_pct"] * 0.12).abs().max())
+    assert max_mo_err < 1e-9
+
+    # Annual-wage scaling sanity check: -4.0 pts/quarter over 4 quarters == -4.0% of 1 annual wage (-0.48 months)
+    assert pytest.approx(cum.loc["2022-Q4", "cum_consumer_total_pct"], abs=1e-9) == -4.0
+    assert pytest.approx(cum.loc["2022-Q4", "cum_domestic_pct"], abs=1e-9) == -2.5
+    assert pytest.approx(cum.loc["2022-Q4", "cum_tot_pct"], abs=1e-9) == -1.5
+    assert pytest.approx(cum.loc["2022-Q4", "equiv_months_pay"], abs=1e-9) == -0.48
+
+
+# ---------------------------------------------------------------------------
+# 5. Log-STL Seasonal Adjustment & Chain Extension
+# ---------------------------------------------------------------------------
+
+
+def test_log_stl_seasonal_adjustment_reduces_variance_and_handles_short_series():
+    # 72 months (6 years): smooth log-linear trend + strong 12-month multiplicative seasonality
+    dates = pd.date_range("2018-01-01", periods=72, freq="MS")
+    t = np.arange(72, dtype=float)
+    trend = 100.0 * np.exp(0.0025 * t)
+    seasonal_factor = np.exp(0.03 * np.sin(2.0 * np.pi * t / 12.0))
+    observed = trend * seasonal_factor
+
+    raw_df = pd.DataFrame({"time": dates.strftime("%Y-%m"), "value": observed})
+    sa_df, method = seasonally_adjust_monthly_hicp(raw_df)
+    assert "Log-STL" in method
+    assert len(sa_df) == 72
+
+    # Measure seasonal deviation from true log-trend before vs. after STL
+    raw_var = float(np.var(np.log(observed) - np.log(trend)))
+    sa_var = float(np.var(np.log(sa_df["value"].to_numpy()) - np.log(trend)))
+    assert sa_var < 0.10 * raw_var  # >90% seasonal variance reduction
+
+    # Underlying trend preserved (endpoint within 0.5%)
+    assert pytest.approx(sa_df["value"].iloc[-1], rel=0.005) == trend[-1]
+
+    # Short series (<24 months) handled gracefully without crashing
+    short_df = raw_df.iloc[:12].copy()
+    short_sa, short_method = seasonally_adjust_monthly_hicp(short_df)
+    assert len(short_sa) == 12
+    assert "Raw NSA" in short_method
+
+    # ECB SA HICP returns N/A for non-EA member state
+    r_de = fetch_ecb_sa_hicp_monthly("DE")
+    assert r_de.status == "N/A"
+
+    # Chain extension preserves primary level and appends scaled extension months
+    p_df = pd.DataFrame({"time": ["2025-11", "2025-12"], "value": [129.0, 130.0]})
+    e_df = pd.DataFrame({"time": ["2025-11", "2025-12", "2026-01"], "value": [99.0, 100.0, 102.0]})
+    comb, ext = chain_extend_sa_hicp(p_df, e_df)
+    assert ext is True
+    assert list(comb["time"]) == ["2025-11", "2025-12", "2026-01"]
+    assert pytest.approx(comb.loc[2, "value"], abs=1e-9) == 132.6

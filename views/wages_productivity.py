@@ -20,13 +20,17 @@ from views.shared import (
 )
 from wages_analysis import (
     aggregate_monthly_hicp_to_quarterly,
+    chain_extend_sa_hicp,
+    compute_cumulative_real_wage_gaps,
     compute_wage_drift,
     compute_wages_productivity_panel,
+    seasonally_adjust_monthly_hicp,
 )
 from wages_data import (
     LCI_SECTOR_LABELS,
     WagesDatasetResult,
     fetch_ecb_negotiated_wages,
+    fetch_ecb_sa_hicp_monthly,
     fetch_ecb_wage_tracker,
     fetch_gdp_deflator_index,
     fetch_hicp_index_monthly,
@@ -52,6 +56,11 @@ def _cached_gdp_def(geo: str) -> WagesDatasetResult:
 @st.cache_data(ttl=3600, show_spinner=False)
 def _cached_hicp_idx(geo: str) -> WagesDatasetResult:
     return fetch_hicp_index_monthly(geo=geo, since_month="2015-01")
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_ecb_sa_hicp(geo: str) -> WagesDatasetResult:
+    return fetch_ecb_sa_hicp_monthly(geo=geo, since_month="2015-01")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -98,14 +107,23 @@ def render_wages_productivity_section(
         res_lp = _cached_lp_ulc(focus_geo)
         res_def = _cached_gdp_def(focus_geo)
         res_hicp = _cached_hicp_idx(focus_geo)
+        res_ecb_sa_hicp = _cached_ecb_sa_hicp(focus_geo)
         res_lci = _cached_lci(focus_geo)
         res_inw = _cached_ecb_inw(focus_geo)
         res_ewt = _cached_ecb_ewt(focus_geo)
 
-    all_results: list[WagesDatasetResult] = [res_lp, res_def, res_hicp, res_lci, res_inw, res_ewt]
+    all_results: list[WagesDatasetResult] = [
+        res_lp,
+        res_def,
+        res_hicp,
+        res_ecb_sa_hicp,
+        res_lci,
+        res_inw,
+        res_ewt,
+    ]
 
     # Controls row
-    c_basis, c_baseq, c_ulcmode = st.columns([1.4, 1.1, 1.5])
+    c_basis, c_baseq, c_hicp_sa, c_ulcmode = st.columns([1.3, 0.9, 1.4, 1.4])
     with c_basis:
         basis_choice = st.radio(
             "Productivity & Compensation Basis",
@@ -128,10 +146,18 @@ def render_wages_productivity_section(
 
     with c_baseq:
         base_quarter = st.selectbox(
-            "Index Base Quarter (= 100)",
+            "Index Base Quarter",
             options=avail_quarters,
             index=avail_quarters.index(default_bq),
             key="wp_base_quarter",
+        )
+    with c_hicp_sa:
+        hicp_sa_choice = st.radio(
+            "HICP Seasonal Adjustment",
+            options=["Seasonally Adjusted (Default)", "Raw Unadjusted (NSA)"],
+            index=0,
+            horizontal=True,
+            key="wp_hicp_sa",
         )
     with c_ulcmode:
         ulc_mode = st.radio(
@@ -141,7 +167,33 @@ def render_wages_productivity_section(
             horizontal=True,
             key="wp_ulc_mode",
         )
+    use_sa_hicp = hicp_sa_choice.startswith("Seasonally")
     use_log_ulc = ulc_mode.startswith("Exact")
+
+    # Resolve HICP monthly series (Official ECB SA -> chain-extended via Log-STL, or Log-STL, or Raw NSA)
+    hicp_method_label = "Raw NSA"
+    hicp_monthly_used = pd.DataFrame()
+    if not use_sa_hicp:
+        if res_hicp.status == "OK" and not res_hicp.data.empty:
+            hicp_monthly_used = res_hicp.data
+            hicp_method_label = "Raw Unadjusted (NSA) Eurostat HICP"
+    else:
+        eurostat_sa_df = pd.DataFrame()
+        eurostat_sa_method = "Unavailable"
+        if res_hicp.status == "OK" and not res_hicp.data.empty:
+            eurostat_sa_df, eurostat_sa_method = seasonally_adjust_monthly_hicp(res_hicp.data)
+
+        if res_ecb_sa_hicp.status == "OK" and not res_ecb_sa_hicp.data.empty:
+            combined_sa, was_ext = chain_extend_sa_hicp(res_ecb_sa_hicp.data, eurostat_sa_df)
+            hicp_monthly_used = combined_sa
+            hicp_method_label = (
+                f"ECB Official SA HICP (chain-extended via Log-STL after {res_ecb_sa_hicp.latest})"
+                if was_ext
+                else "ECB Official SA HICP"
+            )
+        else:
+            hicp_monthly_used = eurostat_sa_df
+            hicp_method_label = eurostat_sa_method
 
     # Compute core panel
     panel = pd.DataFrame()
@@ -150,7 +202,7 @@ def render_wages_productivity_section(
         and nulc_col in res_lp.data.columns
         and rlpr_col in res_lp.data.columns
     ):
-        hicp_q = aggregate_monthly_hicp_to_quarterly(res_hicp.data) if res_hicp.status == "OK" else pd.Series(dtype=float)
+        hicp_q = aggregate_monthly_hicp_to_quarterly(hicp_monthly_used) if not hicp_monthly_used.empty else pd.Series(dtype=float)
         gdp_def_s = res_def.data["value"] if res_def.status == "OK" and not res_def.data.empty else pd.Series(dtype=float)
         panel = compute_wages_productivity_panel(
             nulc_idx=res_lp.data[nulc_col],
@@ -275,12 +327,125 @@ def render_wages_productivity_section(
         )
         show_chart(fig1)
         st.caption(
+            f"Active HICP adjustment: **{hicp_method_label}**. "
             "Shaded band between Consumer Real Wage (HICP) and Producer Real Wage (GDP Deflator) isolates "
             "terms-of-trade / import-price wedges (e.g. energy shocks). When Producer Real Wage rises above "
             "Real Productivity, Real Unit Labour Costs (RULC) increase."
         )
     else:
         st.info("Insufficient data to plot Real Wages vs. Labour Productivity for this window.")
+
+    # -----------------------------------------------------------------------
+    # Chart 1B: Cumulative Real-Wage Gains / Losses vs. Labour Productivity
+    # -----------------------------------------------------------------------
+    st.subheader("1B. Cumulative Real-Wage Gains / Losses vs. Labour Productivity")
+    if not panel.empty and panel["w_real_consumer"].notna().any():
+        cw_col1, cw_col2 = st.columns([2.2, 1.2])
+        with cw_col1:
+            cum_preset = st.radio(
+                "Accumulation Start Quarter",
+                options=[
+                    f"Sync with Base Quarter ({base_quarter})",
+                    "Post-Pandemic Inflation Wave (2021-Q4)",
+                    "Custom Quarter",
+                ],
+                index=0,
+                horizontal=True,
+                key="wp_cum_preset",
+            )
+        if cum_preset.startswith("Sync"):
+            cum_start_q = base_quarter
+        elif "2021-Q4" in cum_preset:
+            cum_start_q = "2021-Q4" if "2021-Q4" in avail_quarters else base_quarter
+        else:
+            with cw_col2:
+                cum_start_q = st.selectbox(
+                    "Custom Start Quarter",
+                    options=avail_quarters,
+                    index=avail_quarters.index(base_quarter) if base_quarter in avail_quarters else 0,
+                    key="wp_cum_custom_q",
+                )
+
+        cum_df = compute_cumulative_real_wage_gaps(panel, cum_start_quarter=cum_start_q)
+        cum_df = cum_df[cum_df["quarter"] <= end_q] if not cum_df.empty else cum_df
+
+        if not cum_df.empty:
+            c_last = cum_df.iloc[-1]
+            c_q = str(c_last["quarter"])
+            m_tot = float(c_last["cum_consumer_total_pct"])
+            m_dom = float(c_last["cum_domestic_pct"])
+            m_t = float(c_last["cum_tot_pct"])
+            m_mo = float(c_last["equiv_months_pay"])
+
+            cm1, cm2, cm3 = st.columns(3)
+            with cm1:
+                st.metric("Net Cumulative Consumer Wage Gap", f"{m_tot:+.1f}% of 1 yr wage")
+                st.caption(f"≈ {m_mo:+.2f} months of base-period pay ({cum_start_q} → {c_q})")
+            with cm2:
+                st.metric("Domestic Distribution (Labour vs. Capital)", f"{m_dom:+.1f}% of 1 yr wage")
+                st.caption("Cumulative Producer Real Wage − Productivity")
+            with cm3:
+                st.metric("Terms-of-Trade Component (Import Prices)", f"{m_t:+.1f}% of 1 yr wage")
+                st.caption("Cumulative Consumer − Producer Real Wage")
+
+            fig1b = go.Figure()
+            fig1b.add_trace(
+                go.Bar(
+                    x=cum_df["quarter"],
+                    y=cum_df["cum_domestic_pct"],
+                    name="Domestic Distribution (Producer Wage − Prod.)",
+                    marker_color="#2563EB",
+                    hovertemplate=(
+                        "<b>Domestic Distribution</b><br>%{x}: %{y:+.2f}% of 1 yr wage<extra></extra>"
+                    ),
+                )
+            )
+            fig1b.add_trace(
+                go.Bar(
+                    x=cum_df["quarter"],
+                    y=cum_df["cum_tot_pct"],
+                    name="Terms-of-Trade Wedge (Consumer − Producer Wage)",
+                    marker_color="#F59E0B",
+                    hovertemplate=(
+                        "<b>Terms-of-Trade Wedge</b><br>%{x}: %{y:+.2f}% of 1 yr wage<extra></extra>"
+                    ),
+                )
+            )
+            fig1b.add_trace(
+                go.Scatter(
+                    x=cum_df["quarter"],
+                    y=cum_df["cum_consumer_total_pct"],
+                    mode="lines+markers",
+                    name="Total Cumulative Consumer Gap",
+                    line=dict(color="#1B2330", width=2.6),
+                    marker=dict(size=5),
+                    customdata=cum_df["equiv_months_pay"],
+                    hovertemplate=(
+                        "<b>Total Cumulative Consumer Gap</b><br>"
+                        "%{x}: %{y:+.2f}% of 1 yr wage (%{customdata:+.2f} months of pay)<extra></extra>"
+                    ),
+                )
+            )
+            fig1b.add_hline(y=0.0, line_color="#64748B", line_width=1.2)
+            fig1b.update_layout(
+                barmode="relative",
+                hovermode="x unified",
+                yaxis_title="Cumulative Transfer (% of 1 Annual Base Wage)",
+                xaxis_title="Quarter",
+                height=420,
+                margin=dict(l=55, r=20, t=45, b=35),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+            )
+            show_chart(fig1b)
+            st.caption(
+                f"Accumulated from `{cum_start_q}` (= 0.0%). Positive values indicate cumulative real-wage gains "
+                "above labour productivity; negative values indicate cumulative purchasing-power losses that are "
+                "**not** erased by a later level catch-up. Exact identity: Total = Domestic Distribution + Terms-of-Trade."
+            )
+        else:
+            st.info(f"No overlapping quarters available from `{cum_start_q}` onward.")
+    else:
+        st.info("Insufficient data to compute cumulative real-wage gains/losses.")
 
     # -----------------------------------------------------------------------
     # Chart 2: Unit Labor Cost Decomposition (YoY %)
@@ -496,6 +661,7 @@ def render_wages_productivity_section(
     # Collapsible Data Quality & Coverage Drawer + CSV Export
     # -----------------------------------------------------------------------
     with st.expander("Data Quality, Coverage & CSV Export", expanded=False):
+        st.caption(f"Active HICP Seasonal Adjustment Method: **{hicp_method_label}**")
         audit_df = pd.DataFrame([r.audit_row() for r in all_results])
         st.dataframe(audit_df, width="stretch", hide_index=True)
 

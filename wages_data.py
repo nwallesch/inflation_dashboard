@@ -163,6 +163,73 @@ def fetch_gdp_deflator_index(
         )
 
 
+def fetch_ecb_sa_hicp_monthly(
+    geo: str,
+    since_month: str = "2015-01",
+) -> WagesDatasetResult:
+    """Fetch official seasonally adjusted monthly HICP index from ECB ``ICP`` dataflow.
+
+    Series key: ``ICP/M.U2.Y.000000.3.INX`` (Euro Area aggregate only).
+    Returns clean ``N/A`` for individual member states where ECB does not publish SA HICP.
+    """
+    if geo not in ("EA", "EA20", "EA21", "EA19"):
+        return WagesDatasetResult(
+            source="ECB",
+            dataset="ICP (Official SA HICP)",
+            status="N/A",
+            s_adj_used="SA",
+            notes=f"ECB official SA HICP (ICP) is published for Euro Area only (Log-STL used for {geo}).",
+        )
+
+    url = (
+        f"{ECB_DATA_BASE}/ICP/M.U2.Y.000000.3.INX"
+        f"?startPeriod={since_month}&detail=dataonly&format=csvdata"
+    )
+    try:
+        resp = requests.get(url, timeout=20)
+        if resp.status_code in (400, 404):
+            return WagesDatasetResult(
+                source="ECB",
+                dataset="ICP (Official SA HICP)",
+                status="N/A",
+                notes="ECB ICP SA HICP endpoint unavailable; falling back to Log-STL.",
+            )
+        resp.raise_for_status()
+        raw = parse_ecb_csv(resp.text)
+        if raw.empty or "TIME_PERIOD" not in raw.columns:
+            return WagesDatasetResult(
+                source="ECB",
+                dataset="ICP (Official SA HICP)",
+                status="Error",
+                error="Empty response from ECB ICP SA HICP",
+            )
+        out = (
+            raw[["TIME_PERIOD", "OBS_VALUE"]]
+            .dropna()
+            .rename(columns={"TIME_PERIOD": "time", "OBS_VALUE": "value"})
+            .drop_duplicates(subset=["time"])
+            .sort_values("time")
+            .reset_index(drop=True)
+        )
+        return WagesDatasetResult(
+            source="ECB",
+            dataset="ICP (Official SA HICP)",
+            data=out,
+            status="OK",
+            s_adj_used="SA",
+            earliest=str(out["time"].min()),
+            latest=str(out["time"].max()),
+            notes="ECB official seasonally adjusted monthly HICP index (M.U2.Y.000000.3.INX).",
+        )
+    except Exception as exc:
+        return WagesDatasetResult(
+            source="ECB",
+            dataset="ICP (Official SA HICP)",
+            status="Error",
+            error=str(exc),
+        )
+
+
 def fetch_hicp_index_monthly(
     geo: str,
     since_month: str = "2015-01",
