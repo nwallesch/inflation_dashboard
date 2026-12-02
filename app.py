@@ -21,6 +21,7 @@ from views.markups import render_markups_section
 from views.productivity import render_productivity_section
 from views.shared import cached_available_months
 from views.wages import render_wages_section
+from views.wages_productivity import render_wages_productivity_section
 
 # ---------------------------------------------------------------------------
 # Page config & Eurostat-inspired styling
@@ -78,6 +79,7 @@ SECTIONS: list[str] = [
     "Inflation (HICP)",
     "GDP & Growth",
     "Wages & Labour Costs",
+    "Wages & Productivity",
     "Productivity & Income Shares",
     "Markups & Sellers' Inflation",
     "Financial Markets & Commodities",
@@ -309,15 +311,21 @@ elif active_section == SECTIONS[2]:
         end_month=end_month,
     )
 elif active_section == SECTIONS[3]:
+    render_wages_productivity_section(
+        focus_geo=focus_geo,
+        start_month=start_month,
+        end_month=end_month,
+    )
+elif active_section == SECTIONS[4]:
     render_productivity_section(
         focus_geo=focus_geo,
         selected_geos=selected_geos,
         start_month=start_month,
         end_month=end_month,
     )
-elif active_section == SECTIONS[4]:
-    render_markups_section(focus_geo=focus_geo)
 elif active_section == SECTIONS[5]:
+    render_markups_section(focus_geo=focus_geo)
+elif active_section == SECTIONS[6]:
     render_markets_section()
 else:
     render_macro_section(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -15,11 +17,33 @@ from eurostat_client import (
     format_rate,
     month_to_quarter,
 )
+from markets_analysis import (
+    compute_period_change,
+    compute_yield_curve_slope,
+    filter_date_window,
+    rebase_to_index,
+)
+from markets_data import (
+    ECB_YC_TENORS,
+    FRED_UST_TENOR_MAP,
+    ProviderResult,
+    TENOR_TO_YEARS,
+)
+from views.markets import (
+    _cached_ecb_policy,
+    _cached_ecb_yc,
+    _cached_fred_commodities,
+    _cached_fred_yields,
+    _cached_yf_commodities,
+    _extract_curve_points,
+    _snapshot_at_or_before,
+)
 from views.shared import (
     show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_GREEN,
+    EUROSTAT_ORANGE,
     EUROSTAT_PURPLE,
     EUROSTAT_RED,
     EUROSTAT_TEAL,
@@ -43,6 +67,278 @@ def _latest_row(df: pd.DataFrame, geo: str) -> pd.Series | None:
     if sub.empty:
         return None
     return sub.iloc[-1]
+
+
+def _last_rate_move_date(series: pd.Series) -> str | None:
+    """Return YYYY-MM-DD of the most recent step change in a policy rate series."""
+    s = pd.to_numeric(series, errors="coerce").dropna().sort_index()
+    if s.empty:
+        return None
+    changes = s.ne(s.shift(1))
+    moved = s[changes]
+    if moved.empty:
+        return s.index[-1].strftime("%Y-%m-%d")
+    return moved.index[-1].strftime("%Y-%m-%d")
+
+
+def _safe_provider_call(fn, provider_name: str) -> ProviderResult:
+    try:
+        return fn()
+    except Exception as exc:
+        return ProviderResult(
+            provider=provider_name,
+            dataset=provider_name,
+            frequency="Daily",
+            status="Error",
+            error=str(exc),
+        )
+
+
+def _render_macro_markets_section(start_month: str, end_month: str) -> None:
+    """Render fault-isolated Monetary Policy, Yield Curve & Energy Markets inside Macro Overview."""
+    st.divider()
+    st.subheader("Monetary Policy, Yield Curve & Energy Markets")
+
+    res_pol = _safe_provider_call(_cached_ecb_policy, "ECB Policy Rates")
+    res_yc = _safe_provider_call(_cached_ecb_yc, "ECB Yield Curve")
+    res_fred_y = _safe_provider_call(_cached_fred_yields, "FRED US Yields")
+    res_yf = _safe_provider_call(_cached_yf_commodities, "yfinance Energy")
+    res_fred_c = _safe_provider_call(_cached_fred_commodities, "FRED Energy")
+
+    failed = [r for r in (res_pol, res_yc, res_yf) if r.status != "OK"]
+    if failed:
+        names = ", ".join(f"{r.provider} ({r.dataset})" for r in failed)
+        st.warning(
+            f"Some market feeds were temporarily unavailable and skipped gracefully: {names}."
+        )
+
+    start_ts = pd.Timestamp(f"{start_month}-01")
+    end_ts = (pd.Timestamp(f"{end_month}-01") + pd.offsets.MonthEnd(1)).normalize()
+
+    # --- 3 Compact Market KPI Cards (neutral styling + st.caption) ---
+    m1, m2, m3 = st.columns(3)
+
+    with m1:
+        if res_pol.status == "OK" and "DFR" in res_pol.data.columns and res_pol.data["DFR"].notna().any():
+            dfr_s = res_pol.data["DFR"].dropna()
+            dfr_val = float(dfr_s.iloc[-1])
+            move_dt = _last_rate_move_date(dfr_s)
+            mro_txt = ""
+            if "MRO" in res_pol.data.columns and res_pol.data["MRO"].notna().any():
+                mro_txt = f" · MRO: {float(res_pol.data['MRO'].dropna().iloc[-1]):.2f}%"
+            st.metric("ECB Deposit Facility Rate (DFR)", f"{dfr_val:.2f}%")
+            st.caption(f"Last move: {move_dt or '—'}{mro_txt}")
+        else:
+            st.metric("ECB Deposit Facility Rate (DFR)", "—")
+            st.caption("ECB FM feed unavailable")
+
+    with m2:
+        if (
+            res_yc.status == "OK"
+            and {"AAA_10Y", "AAA_2Y"}.issubset(res_yc.data.columns)
+        ):
+            ea_2s10s = compute_yield_curve_slope(res_yc.data["AAA_10Y"], res_yc.data["AAA_2Y"])
+            if not ea_2s10s.empty:
+                slope_val = float(ea_2s10s.iloc[-1])
+                y10_val = float(res_yc.data["AAA_10Y"].dropna().iloc[-1])
+                regime = "Inverted" if slope_val < 0 else "Normal"
+                st.metric("EA AAA 2s10s Slope", f"{slope_val:+.0f} bps")
+                st.caption(f"10Y AAA: {y10_val:.2f}% · {regime}")
+            else:
+                st.metric("EA AAA 2s10s Slope", "—")
+                st.caption("Insufficient curve data")
+        else:
+            st.metric("EA AAA 2s10s Slope", "—")
+            st.caption("ECB YC feed unavailable")
+
+    with m3:
+        brent_s = None
+        if res_yf.status == "OK" and "BZ=F" in res_yf.data.columns and res_yf.data["BZ=F"].notna().any():
+            brent_s = res_yf.data["BZ=F"].dropna()
+        elif res_fred_c.status == "OK" and "DCOILBRENTEU" in res_fred_c.data.columns:
+            brent_s = res_fred_c.data["DCOILBRENTEU"].dropna()
+
+        ttf_s = (
+            res_yf.data["TTF=F"].dropna()
+            if res_yf.status == "OK" and "TTF=F" in res_yf.data.columns and res_yf.data["TTF=F"].notna().any()
+            else None
+        )
+
+        val_parts: list[str] = []
+        cap_parts: list[str] = []
+        if brent_s is not None and not brent_s.empty:
+            bv = float(brent_s.iloc[-1])
+            val_parts.append(f"${bv:.1f}")
+            b1m = compute_period_change(brent_s, 30)
+            b1y = compute_period_change(brent_s, 365)
+            b1m_pct = (b1m / (bv - b1m) * 100.0) if (b1m is not None and (bv - b1m) != 0) else None
+            b1y_pct = (b1y / (bv - b1y) * 100.0) if (b1y is not None and (bv - b1y) != 0) else None
+            cap_parts.append(
+                f"Brent 1M: {b1m_pct:+.1f}%" if b1m_pct is not None else "Brent USD/bbl"
+            )
+            if b1y_pct is not None:
+                cap_parts[-1] += f" / 1Y: {b1y_pct:+.1f}%"
+        if ttf_s is not None and not ttf_s.empty:
+            tv = float(ttf_s.iloc[-1])
+            val_parts.append(f"€{tv:.1f}")
+            t1m = compute_period_change(ttf_s, 30)
+            t1m_pct = (t1m / (tv - t1m) * 100.0) if (t1m is not None and (tv - t1m) != 0) else None
+            cap_parts.append(f"TTF 1M: {t1m_pct:+.1f}%" if t1m_pct is not None else "TTF EUR/MWh")
+
+        st.metric("Energy: Brent / Dutch TTF", " · ".join(val_parts) if val_parts else "—")
+        st.caption(" | ".join(cap_parts) if cap_parts else "Energy feeds unavailable")
+
+    # --- Compact 3-Panel Visual Row ---
+    p1, p2, p3 = st.columns(3)
+
+    # Panel 1: ECB Policy Rate Corridor
+    with p1:
+        show_estr = st.checkbox("Overlay €STR", value=True, key="macro_mkt_estr")
+        if res_pol.status == "OK" and not res_pol.data.empty:
+            pol_w = filter_date_window(res_pol.data, start_ts, end_ts)
+            fig_p1 = go.Figure()
+            for col, lbl, clr, w_px, shp in [
+                ("MLF", "MLF", EUROSTAT_RED, 1.5, "hv"),
+                ("MRO", "MRO", EUROSTAT_ORANGE, 1.8, "hv"),
+                ("DFR", "DFR", EUROSTAT_BLUE, 2.4, "hv"),
+            ]:
+                if col in pol_w.columns and pol_w[col].notna().any():
+                    s = pol_w[col].dropna()
+                    fig_p1.add_trace(
+                        go.Scatter(
+                            x=s.index, y=s.values, mode="lines", name=lbl,
+                            line=dict(color=clr, width=w_px, shape=shp),
+                        )
+                    )
+            if show_estr and "ESTR" in pol_w.columns and pol_w["ESTR"].notna().any():
+                s = pol_w["ESTR"].dropna()
+                fig_p1.add_trace(
+                    go.Scatter(
+                        x=s.index, y=s.values, mode="lines", name="€STR",
+                        line=dict(color=EUROSTAT_TEAL, width=1.6, dash="dot"),
+                    )
+                )
+            fig_p1.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
+            fig_p1.update_layout(
+                title="ECB Policy Rate Corridor (%)",
+                yaxis_title="% p.a.",
+                hovermode="x unified",
+                height=340,
+                margin=dict(l=40, r=10, t=42, b=30),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
+            )
+            show_chart(fig_p1)
+        else:
+            st.info("ECB policy rates unavailable.")
+
+    # Panel 2: Yield Curve Snapshot (ECB AAA Now vs. 1Y Ago + Optional US Treasury)
+    with p2:
+        show_ust = st.checkbox("Overlay US Treasury Curve", value=False, key="macro_mkt_ust")
+        if res_yc.status == "OK" and not res_yc.data.empty:
+            aaa_map = {f"AAA_{t}": t for t in ECB_YC_TENORS}
+            row_now, dt_now = _snapshot_at_or_before(res_yc.data, end_ts)
+            row_1y, dt_1y = _snapshot_at_or_before(
+                res_yc.data, (dt_now - timedelta(days=365)) if dt_now is not None else end_ts - timedelta(days=365)
+            )
+            fig_p2 = go.Figure()
+            xs, ys, lbls = _extract_curve_points(row_now, aaa_map)
+            if xs:
+                fig_p2.add_trace(
+                    go.Scatter(
+                        x=xs, y=ys, mode="lines+markers",
+                        name=f"EA AAA ({dt_now.strftime('%Y-%m-%d') if dt_now is not None else 'Now'})",
+                        line=dict(color=EUROSTAT_BLUE, width=2.4), marker=dict(size=5),
+                        text=lbls, hovertemplate="%{text}: %{y:.2f}%<extra>%{fullData.name}</extra>",
+                    )
+                )
+            xs1, ys1, lbls1 = _extract_curve_points(row_1y, aaa_map)
+            if xs1:
+                fig_p2.add_trace(
+                    go.Scatter(
+                        x=xs1, y=ys1, mode="lines",
+                        name=f"EA AAA ({dt_1y.strftime('%Y-%m-%d') if dt_1y is not None else '1Y Ago'})",
+                        line=dict(color=EUROSTAT_BLUE, width=1.6, dash="dash"), opacity=0.65,
+                        text=lbls1, hovertemplate="%{text}: %{y:.2f}%<extra>%{fullData.name}</extra>",
+                    )
+                )
+            if show_ust and res_fred_y.status == "OK" and not res_fred_y.data.empty:
+                row_us, dt_us = _snapshot_at_or_before(res_fred_y.data, end_ts)
+                xsu, ysu, lblsu = _extract_curve_points(row_us, FRED_UST_TENOR_MAP)
+                if xsu:
+                    fig_p2.add_trace(
+                        go.Scatter(
+                            x=xsu, y=ysu, mode="lines+markers",
+                            name=f"US Treasury ({dt_us.strftime('%Y-%m-%d') if dt_us is not None else 'Now'})",
+                            line=dict(color=EUROSTAT_TEAL, width=2.0), marker=dict(size=5),
+                            text=lblsu, hovertemplate="%{text}: %{y:.2f}%<extra>%{fullData.name}</extra>",
+                        )
+                    )
+            fig_p2.update_xaxes(
+                tickvals=[0.25, 2, 5, 10, 20, 30],
+                ticktext=["3M", "2Y", "5Y", "10Y", "20Y", "30Y"],
+            )
+            fig_p2.update_layout(
+                title="EA AAA Yield Curve (3M–30Y)",
+                yaxis_title="% p.a.",
+                hovermode="x unified",
+                height=340,
+                margin=dict(l=40, r=10, t=42, b=30),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
+            )
+            show_chart(fig_p2)
+        else:
+            st.info("ECB yield curve unavailable.")
+
+    # Panel 3: Oil & European Natural Gas
+    with p3:
+        idx_energy = st.checkbox("Index = 100 at window start", value=False, key="macro_mkt_idx")
+        b_w = filter_date_window(brent_s, start_ts, end_ts) if brent_s is not None else pd.Series(dtype=float)
+        t_w = filter_date_window(ttf_s, start_ts, end_ts) if ttf_s is not None else pd.Series(dtype=float)
+
+        if not b_w.empty or not t_w.empty:
+            if idx_energy:
+                e_df = pd.concat({"Brent": b_w, "TTF": t_w}, axis=1)
+                e_idx = rebase_to_index(e_df, base=100.0)
+                fig_p3 = go.Figure()
+                if "Brent" in e_idx.columns and e_idx["Brent"].notna().any():
+                    s = e_idx["Brent"].dropna()
+                    fig_p3.add_trace(go.Scatter(x=s.index, y=s.values, mode="lines", name="Brent (Idx)", line=dict(color=EUROSTAT_BLUE, width=2.0)))
+                if "TTF" in e_idx.columns and e_idx["TTF"].notna().any():
+                    s = e_idx["TTF"].dropna()
+                    fig_p3.add_trace(go.Scatter(x=s.index, y=s.values, mode="lines", name="TTF Gas (Idx)", line=dict(color=EUROSTAT_RED, width=2.0)))
+                fig_p3.add_hline(y=100, line_dash="dot", line_color="#94A3B8", line_width=1)
+                fig_p3.update_layout(
+                    title="Brent & Dutch TTF (Indexed = 100)",
+                    yaxis_title="Index (100)",
+                    hovermode="x unified",
+                    height=340,
+                    margin=dict(l=40, r=10, t=42, b=30),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
+                )
+            else:
+                fig_p3 = make_subplots(specs=[[{"secondary_y": True}]])
+                if not b_w.empty:
+                    fig_p3.add_trace(
+                        go.Scatter(x=b_w.index, y=b_w.values, mode="lines", name="Brent (USD/bbl)", line=dict(color=EUROSTAT_BLUE, width=2.0)),
+                        secondary_y=False,
+                    )
+                if not t_w.empty:
+                    fig_p3.add_trace(
+                        go.Scatter(x=t_w.index, y=t_w.values, mode="lines", name="TTF (EUR/MWh)", line=dict(color=EUROSTAT_RED, width=2.0)),
+                        secondary_y=True,
+                    )
+                fig_p3.update_yaxes(title_text="USD/bbl", secondary_y=False)
+                fig_p3.update_yaxes(title_text="EUR/MWh", secondary_y=True)
+                fig_p3.update_layout(
+                    title="Brent Crude & Dutch TTF Gas",
+                    hovermode="x unified",
+                    height=340,
+                    margin=dict(l=40, r=40, t=42, b=30),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
+                )
+            show_chart(fig_p3)
+        else:
+            st.info("Energy market data unavailable.")
 
 
 def render_macro_section(
@@ -373,6 +669,9 @@ def render_macro_section(
             margin=dict(l=20, r=20, t=50, b=80),
         )
         show_chart(fig_grid)
+
+        # Monetary Policy, Yield Curve & Energy Markets strip (fault-isolated, reuses cached market loaders)
+        _render_macro_markets_section(start_month=start_month, end_month=end_month)
 
         # Multi-country unemployment trend below
         st.divider()
