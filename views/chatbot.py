@@ -13,7 +13,13 @@ from macro_chatbot import (
     ChatReply,
     ProviderName,
     ask_macro_assistant,
+    list_gemini_models,
 )
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_gemini_models(api_key: str) -> list[str]:
+    return list_gemini_models(api_key)
 
 # ---------------------------------------------------------------------------
 # API Key Resolution (st.secrets -> env var -> user session input)
@@ -53,14 +59,6 @@ def _render_provider_controls(prefix: str) -> tuple[ProviderName, str, str]:
         )
     provider: ProviderName = "gemini" if provider_label == "Google Gemini" else "openai"
 
-    with c2:
-        model = st.selectbox(
-            "Model",
-            options=PROVIDER_MODELS[provider],
-            index=0,
-            key=f"{prefix}_model_{provider}",
-        )
-
     configured_key = _get_configured_secret(provider)
     secret_env_name = _SECRET_KEY_MAP[provider]
 
@@ -84,6 +82,20 @@ def _render_provider_controls(prefix: str) -> tuple[ProviderName, str, str]:
             ).strip()
             if api_key:
                 st.session_state[f"shared_api_key_{provider}"] = api_key
+
+    model_options = (
+        _cached_gemini_models(api_key)
+        if provider == "gemini" and api_key
+        else PROVIDER_MODELS[provider]
+    )
+
+    with c2:
+        model = st.selectbox(
+            "Model",
+            options=model_options,
+            index=0,
+            key=f"{prefix}_model_{provider}",
+        )
 
     return provider, model, api_key
 
@@ -227,6 +239,12 @@ def render_chatbot_section(
                         }
                     )
                 except Exception as exc:
+                    # Remove the failed user turn so retrying doesn't duplicate it
+                    if (
+                        st.session_state["macro_chat_history"]
+                        and st.session_state["macro_chat_history"][-1].get("role") == "user"
+                    ):
+                        st.session_state["macro_chat_history"].pop()
                     err_text = f"Could not complete AI request: {exc}"
                     st.error(err_text)
 

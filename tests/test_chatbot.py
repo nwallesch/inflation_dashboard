@@ -7,8 +7,10 @@ import pytest
 import requests
 
 from macro_chatbot import (
+    PROVIDER_MODELS,
     ask_macro_assistant,
     execute_tool,
+    list_gemini_models,
     tool_get_dashboard_methodology,
 )
 
@@ -154,3 +156,29 @@ def test_validation_and_error_handling(monkeypatch):
     monkeypatch.setattr(requests, "post", _fake_error)
     with pytest.raises(RuntimeError, match="Invalid API key"):
         ask_macro_assistant([{"role": "user", "content": "hi"}], provider="openai", api_key="bad-key")
+
+
+def test_list_gemini_models_filters_and_prioritizes(monkeypatch):
+    def _fake_get(url, params=None, timeout=None, **kwargs):
+        return _DummyResponse(
+            200,
+            {
+                "models": [
+                    {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+                    {"name": "models/gemini-3.6-flash", "supportedGenerationMethods": ["generateContent"]},
+                    {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+                    {"name": "models/gemini-2.5-flash-tts", "supportedGenerationMethods": ["generateContent"]},
+                    {"name": "models/gemini-4-argon", "supportedGenerationMethods": ["generateContent"]},
+                ]
+            },
+        )
+
+    monkeypatch.setattr(requests, "get", _fake_get)
+    models = list_gemini_models("fake-key")
+    assert models[0] == "gemini-3.8-flash"
+    assert "gemini-4-argon" in models
+    assert "text-embedding-004" not in models
+    assert "gemini-2.5-flash-tts" not in models
+
+    # Falls back to default list when key is empty
+    assert list_gemini_models("") == PROVIDER_MODELS["gemini"]

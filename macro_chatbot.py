@@ -55,14 +55,55 @@ from markets_data import (
 ProviderName = Literal["gemini", "openai"]
 
 PROVIDER_MODELS: dict[ProviderName, list[str]] = {
-    "gemini": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+    "gemini": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"],
     "openai": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini"],
 }
 
 GEMINI_API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
+GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
+
+
+def list_gemini_models(api_key: str, timeout: int = 10) -> list[str]:
+    """Fetch live ``generateContent``-capable Gemini model IDs for the given API key.
+
+    Falls back to ``PROVIDER_MODELS['gemini']`` on any error or empty response.
+    """
+    if not api_key or not api_key.strip():
+        return list(PROVIDER_MODELS["gemini"])
+    try:
+        resp = requests.get(
+            GEMINI_MODELS_URL,
+            params={"key": api_key.strip(), "pageSize": 100},
+            timeout=timeout,
+        )
+        if not resp.ok:
+            return list(PROVIDER_MODELS["gemini"])
+        models = resp.json().get("models") or []
+        excluded_tokens = ("embedding", "imagen", "veo", "aqa", "tts", "audio", "robotics", "computer-use")
+        found: list[str] = []
+        for m in models:
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            raw_name = str(m.get("name", ""))
+            short = raw_name.removeprefix("models/")
+            low = short.lower()
+            if not low.startswith("gemini-"):
+                continue
+            if any(tok in low for tok in excluded_tokens):
+                continue
+            found.append(short)
+        if not found:
+            return list(PROVIDER_MODELS["gemini"])
+        # Prioritize recommended defaults at the top if present in the live list
+        preferred = [m for m in PROVIDER_MODELS["gemini"] if m in found]
+        rest = sorted((m for m in found if m not in preferred), reverse=True)
+        return preferred + rest
+    except Exception:
+        return list(PROVIDER_MODELS["gemini"])
 
 SYSTEM_PROMPT = """You are an expert European & global macroeconomic analyst embedded inside the Eurostat Macroeconomic Dashboard.
 Your job is to answer user questions accurately, concisely, and rigorously using the live data tools provided to you.
