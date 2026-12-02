@@ -19,6 +19,7 @@ from eurostat_client import (
     format_rate,
 )
 from views.shared import (
+    show_chart,
     COMPONENT_COLORS,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
@@ -240,9 +241,8 @@ def render_inflation_section(
                 ),
                 height=340,
                 margin=dict(l=10, r=40, t=50, b=30),
-                plot_bgcolor="white",
             )
-            st.plotly_chart(fig_bar, width="stretch")
+            show_chart(fig_bar)
 
         st.subheader(f"Table 1 — {focus_label} annual inflation and its components (%)")
         comp_table_order = list(FLASH_TABLE_COMPONENTS.keys())
@@ -348,7 +348,7 @@ def render_inflation_section(
                     annotation_position="top right",
                 )
             fig_countries.update_layout(hovermode="x unified", height=440)
-            st.plotly_chart(fig_countries, width="stretch")
+            show_chart(fig_countries)
         else:
             st.info("No time-series data available for the selected countries and metric.")
 
@@ -394,7 +394,7 @@ def render_inflation_section(
                     annotation_position="top right",
                 )
             fig_comps.update_layout(hovermode="x unified", height=440)
-            st.plotly_chart(fig_comps, width="stretch")
+            show_chart(fig_comps)
         else:
             st.info("Select at least one component with available data.")
 
@@ -460,7 +460,7 @@ def render_inflation_section(
                     height=440,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                st.plotly_chart(fig_contrib, width="stretch")
+                show_chart(fig_contrib)
                 st.caption(
                     "Contributions are approximated as `(annual_weight / 1000) × annual_rate` "
                     "from `prc_hicp_iw` and `prc_hicp_minr`."
@@ -533,7 +533,7 @@ def render_inflation_section(
                 height=max(360, len(rank_df) * 28 + 90),
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            st.plotly_chart(fig_rank, width="stretch")
+            show_chart(fig_rank)
 
         st.divider()
 
@@ -573,7 +573,7 @@ def render_inflation_section(
                     x=2.0, line_dash="dash", line_color="#555555", annotation_text="2.0% YoY"
                 )
                 fig_scat.update_layout(height=420)
-                st.plotly_chart(fig_scat, width="stretch")
+                show_chart(fig_scat)
 
         st.divider()
 
@@ -599,7 +599,7 @@ def render_inflation_section(
                 height=max(360, len(heat_piv) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            st.plotly_chart(fig_heat, width="stretch")
+            show_chart(fig_heat)
 
     # --- TAB 4: RAW DATA & API EXPLORER ---
     with tab_data:

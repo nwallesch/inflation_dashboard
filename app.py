@@ -99,6 +99,8 @@ with st.sidebar:
     st.title("🇪🇺 Eurostat Macro")
     st.caption("Live data via Eurostat Dissemination API v1.0")
 
+    dark_mode = st.toggle("Dark mode", value=False, key="dark_mode")
+
     active_section = st.radio(
         "Dashboard Section",
         options=SECTIONS,
@@ -120,7 +122,7 @@ with st.sidebar:
         st.error("No time periods returned by Eurostat API.")
         st.stop()
 
-    default_start = available_months[max(0, len(available_months) - 24)]
+    default_start = next((m for m in available_months if m >= "2019-01"), available_months[0])
 
     st.divider()
     st.subheader("1. Time Period")
@@ -173,6 +175,112 @@ with st.sidebar:
     if not selected_geos:
         st.warning("Select at least one country or area.")
         st.stop()
+
+
+# ---------------------------------------------------------------------------
+# Apply Dark Mode CSS when toggled on
+# ---------------------------------------------------------------------------
+
+if dark_mode:
+    st.markdown(
+        """
+        <style>
+            :root {
+                color-scheme: dark;
+            }
+            [data-testid="stAppViewContainer"],
+            [data-testid="stMain"],
+            .stApp {
+                background-color: #0B1120 !important;
+                color: #E2E8F0 !important;
+            }
+            [data-testid="stHeader"] {
+                background-color: rgba(11, 17, 32, 0.92) !important;
+            }
+            [data-testid="stSidebar"] {
+                background-color: #111827 !important;
+                border-right: 1px solid #1F2937 !important;
+            }
+            [data-testid="stSidebar"] *,
+            [data-testid="stMarkdownContainer"] p,
+            [data-testid="stMarkdownContainer"] li,
+            [data-testid="stMarkdownContainer"] h1,
+            [data-testid="stMarkdownContainer"] h2,
+            [data-testid="stMarkdownContainer"] h3,
+            [data-testid="stMarkdownContainer"] h4,
+            label,
+            .stCaption,
+            [data-testid="stCaptionContainer"] {
+                color: #E2E8F0 !important;
+            }
+            [data-testid="stCaptionContainer"] {
+                color: #94A3B8 !important;
+            }
+            .euro-banner {
+                border-left: 5px solid #3B82F6 !important;
+                background: linear-gradient(90deg, #1E293B 0%, #111827 100%) !important;
+            }
+            .euro-kicker {
+                color: #60A5FA !important;
+            }
+            .euro-headline {
+                color: #F8FAFC !important;
+            }
+            .euro-sub,
+            .euro-note {
+                color: #94A3B8 !important;
+            }
+            [data-testid="stMetric"] {
+                background-color: #111827 !important;
+                border: 1px solid #1F2937 !important;
+                border-radius: 0.45rem;
+                padding: 0.6rem 0.8rem;
+            }
+            [data-testid="stMetricLabel"] * {
+                color: #94A3B8 !important;
+            }
+            [data-testid="stMetricValue"] * {
+                color: #F8FAFC !important;
+            }
+            button[data-baseweb="tab"] {
+                color: #94A3B8 !important;
+            }
+            button[data-baseweb="tab"][aria-selected="true"] {
+                color: #60A5FA !important;
+            }
+            [data-baseweb="select"] > div,
+            [data-baseweb="input"] > div,
+            [data-testid="stDateInput"] input {
+                background-color: #1E293B !important;
+                color: #F8FAFC !important;
+                border-color: #334155 !important;
+            }
+            [data-testid="stExpander"] {
+                background-color: #111827 !important;
+                border-color: #1F2937 !important;
+            }
+            [data-testid="stExpander"] summary,
+            [data-testid="stExpander"] summary * {
+                color: #E2E8F0 !important;
+            }
+            .stButton > button,
+            .stDownloadButton > button {
+                background-color: #1E293B !important;
+                color: #F8FAFC !important;
+                border-color: #334155 !important;
+            }
+            .stButton > button:hover,
+            .stDownloadButton > button:hover {
+                border-color: #3B82F6 !important;
+                color: #60A5FA !important;
+            }
+            hr {
+                border-color: #1F2937 !important;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 # ---------------------------------------------------------------------------

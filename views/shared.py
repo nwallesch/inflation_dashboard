@@ -51,13 +51,13 @@ COMPONENT_COLORS: dict[str, str] = {
 }
 
 GDP_CONTRIB_COLORS: dict[str, str] = {
-    "P31_S14_S15": EUROSTAT_BLUE,
-    "P3_S13": EUROSTAT_TEAL,
-    "P51G": EUROSTAT_ORANGE,
-    "P52_P53": "#94A3B8",
-    "P6X7": EUROSTAT_GREEN,
-    "P6": "#2E8B57",
-    "P7": EUROSTAT_RED,
+    "P31_S14_S15": "#2563EB",  # Vivid cobalt blue (Households)
+    "P3_S13": "#9333EA",       # Vibrant purple (Government)
+    "P51G": "#F59E0B",         # Bright amber/gold (Investment / GFCF)
+    "P52_P53": "#EC4899",      # Magenta/rose (Inventories & valuables)
+    "P6X7": "#10B981",         # Bright emerald green (Net exports)
+    "P6": "#10B981",           # Bright emerald green (Exports)
+    "P7": "#EF4444",           # Bright crimson red (Imports)
 }
 
 SECTORAL_BALANCE_COLORS: dict[str, str] = {
@@ -279,3 +279,51 @@ def render_banner(kicker: str, headline: str, subtitle_html: str) -> None:
         """,
         unsafe_allow_html=True,
     )
+
+
+_DARK_TRACE_SWAPS: set[str] = {"#1b2330", "#111827", "#000000", "#222222", "#333333", "black"}
+
+
+def is_dark_mode() -> bool:
+    """Return True when the user has enabled Dark Mode in the sidebar."""
+    return bool(st.session_state.get("dark_mode", False))
+
+
+def show_chart(fig) -> None:
+    """Render a Plotly figure with automatic Light/Dark theme adaptation."""
+    if not is_dark_mode():
+        st.plotly_chart(fig, width="stretch")
+        return
+
+    # Adapt dark-ink overlay traces (e.g. Real GDP YoY, German Bund, ECB DFR) for dark backgrounds
+    for trace in fig.data:
+        line = getattr(trace, "line", None)
+        if line is not None and getattr(line, "color", None):
+            if str(line.color).strip().lower() in _DARK_TRACE_SWAPS:
+                trace.line.color = "#F8FAFC"
+        marker = getattr(trace, "marker", None)
+        if marker is not None and isinstance(getattr(marker, "color", None), str):
+            if marker.color.strip().lower() in _DARK_TRACE_SWAPS:
+                trace.marker.color = "#F8FAFC"
+
+    fig.update_layout(
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#E2E8F0"),
+        title_font=dict(color="#F8FAFC"),
+        legend=dict(font=dict(color="#E2E8F0")),
+    )
+    fig.update_xaxes(
+        gridcolor="rgba(148, 163, 184, 0.16)",
+        zerolinecolor="rgba(148, 163, 184, 0.35)",
+        tickfont=dict(color="#CBD5E1"),
+        title_font=dict(color="#CBD5E1"),
+    )
+    fig.update_yaxes(
+        gridcolor="rgba(148, 163, 184, 0.16)",
+        zerolinecolor="rgba(148, 163, 184, 0.35)",
+        tickfont=dict(color="#CBD5E1"),
+        title_font=dict(color="#CBD5E1"),
+    )
+    st.plotly_chart(fig, width="stretch", theme=None)

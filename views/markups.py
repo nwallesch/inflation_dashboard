@@ -34,6 +34,7 @@ from kalecki_markups import (
     select_currency_unit,
 )
 from views.shared import (
+    show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_ORANGE,
@@ -465,7 +466,7 @@ def render_markups_section(focus_geo: str) -> None:
             legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
             margin=dict(l=10, r=20, t=60, b=30),
         )
-        st.plotly_chart(fig1, width="stretch")
+        show_chart(fig1)
 
         st.divider()
 
@@ -605,7 +606,7 @@ def render_markups_section(focus_geo: str) -> None:
                 legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
                 margin=dict(l=10, r=20, t=65, b=30),
             )
-            st.plotly_chart(fig2, width="stretch")
+            show_chart(fig2)
             st.caption(
                 "**Coral shading** = pure markup expansion (`h_actual > h_const_m`, `Δh_markup > 0`). "
                 "**Teal shading** = pure markup compression (`h_actual < h_const_m`, `Δh_markup < 0`). "
@@ -785,7 +786,7 @@ def render_markups_section(focus_geo: str) -> None:
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 margin=dict(l=16, r=60, t=55, b=35),
             )
-            st.plotly_chart(fig3, width="stretch")
+            show_chart(fig3)
 
             c3_notes = []
             if apply_cap:

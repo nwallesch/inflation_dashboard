@@ -18,6 +18,7 @@ from eurostat_client import (
     month_to_quarter,
 )
 from views.shared import (
+    show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_GREEN,
@@ -294,9 +295,8 @@ def render_wages_section(
                 ),
                 height=370,
                 margin=dict(l=10, r=40, t=50, b=30),
-                plot_bgcolor="white",
             )
-            st.plotly_chart(fig_sec, width="stretch")
+            show_chart(fig_sec)
 
         st.subheader(f"Table 1 — {focus_label} Labour Cost Components (YoY %, QoQ %) — {WAGE_SECTORS[wage_sector]}")
         t1_sub = wages_all[
@@ -420,7 +420,7 @@ def render_wages_section(
                 height=440,
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
-            st.plotly_chart(fig_rw, width="stretch")
+            show_chart(fig_rw)
             st.caption(
                 "Green bars indicate wages outpacing inflation (purchasing power gains); "
                 "red bars indicate inflation outpacing nominal wages."
@@ -450,7 +450,7 @@ def render_wages_section(
                 title=f"{WAGE_COMPONENTS[wage_component]} ({WAGE_SECTORS[wage_sector]}) — {since_q} to {until_q}",
             )
             fig_ct.update_layout(hovermode="x unified", height=430)
-            st.plotly_chart(fig_ct, width="stretch")
+            show_chart(fig_ct)
 
         st.divider()
 
@@ -472,7 +472,7 @@ def render_wages_section(
                 title=f"{focus_label}: Wage Growth Across Economic Sectors",
             )
             fig_st.update_layout(hovermode="x unified", height=430)
-            st.plotly_chart(fig_st, width="stretch")
+            show_chart(fig_st)
 
     # --- TAB 3: COUNTRY RANKING & HEATMAP ---
     with tab_ranking:
@@ -536,7 +536,7 @@ def render_wages_section(
                     height=max(360, len(rdf) * 28 + 90),
                     margin=dict(l=10, r=40, t=50, b=30),
                 )
-                st.plotly_chart(fig_rk, width="stretch")
+                show_chart(fig_rk)
             else:
                 st.info("No real wage observations for that quarter.")
         else:
@@ -571,7 +571,7 @@ def render_wages_section(
                     height=max(360, len(rdf) * 28 + 90),
                     margin=dict(l=10, r=40, t=50, b=30),
                 )
-                st.plotly_chart(fig_rk, width="stretch")
+                show_chart(fig_rk)
 
         st.divider()
 
@@ -598,7 +598,7 @@ def render_wages_section(
                 height=max(360, len(hp) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            st.plotly_chart(fig_h, width="stretch")
+            show_chart(fig_h)
 
     # --- TAB 4: RAW DATA & API EXPLORER ---
     with tab_data:

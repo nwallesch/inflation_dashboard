@@ -41,6 +41,7 @@ from markets_data import (
     fetch_yfinance_commodities,
 )
 from views.shared import (
+    show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_GREEN,
@@ -469,7 +470,7 @@ def render_markets_section() -> None:
         fig_1a.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
         _apply_plotly_theme(fig_1a, "10-Year Sovereign Yield Spreads vs. German Bund", "Spread (bps)")
         if fig_1a.data:
-            st.plotly_chart(fig_1a, width="stretch")
+            show_chart(fig_1a)
             st.caption(
                 "Euro Area spreads use Eurostat 10Y EMU convergence yields (`irt_lt_mcby_m`, monthly). "
                 "US–Bund spread uses daily FRED `DGS10` minus Bundesbank `BBSSY` 10Y German Bund."
@@ -521,7 +522,7 @@ def render_markets_section() -> None:
         fig_1b.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
         _apply_plotly_theme(fig_1b, "10-Year Nominal Sovereign Bond Yield Levels", "Yield (% p.a.)")
         if fig_1b.data:
-            st.plotly_chart(fig_1b, width="stretch")
+            show_chart(fig_1b)
 
     # =======================================================================
     # SUB-TAB 2: Yield Curves & EUR Swap Curve
@@ -611,7 +612,7 @@ def render_markets_section() -> None:
         )
         _apply_plotly_theme(fig_2a, "Term Structure Snapshot (3M to 30Y)", "Yield / Swap Rate (% p.a.)", height=460)
         if fig_2a.data:
-            st.plotly_chart(fig_2a, width="stretch")
+            show_chart(fig_2a)
         else:
             st.info("Yield curve data is unavailable for the selected period.")
 
@@ -660,7 +661,7 @@ def render_markets_section() -> None:
         fig_2b.add_hline(y=0, line_dash="dash", line_color=EUROSTAT_RED, line_width=1.4, annotation_text="Inversion (0 bps)")
         _apply_plotly_theme(fig_2b, "Yield Curve Slopes: US 2s10s vs. Euro Area AAA 2s10s", "Slope (bps)")
         if fig_2b.data:
-            st.plotly_chart(fig_2b, width="stretch")
+            show_chart(fig_2b)
 
     # =======================================================================
     # SUB-TAB 3: Money Markets & Central Bank Policy Rates
@@ -718,7 +719,7 @@ def render_markets_section() -> None:
         fig_3a.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
         _apply_plotly_theme(fig_3a, "Euro Area Policy & Money Market Rates (€STR, DFR & Euribor)", "Rate (% p.a.)")
         if fig_3a.data:
-            st.plotly_chart(fig_3a, width="stretch")
+            show_chart(fig_3a)
 
         # Chart 3B: Transatlantic Policy & Money Market Comparison + Spread Panel
         fig_3b = make_subplots(
@@ -861,7 +862,7 @@ def render_markets_section() -> None:
             legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0),
         )
         if fig_3b.data:
-            st.plotly_chart(fig_3b, width="stretch")
+            show_chart(fig_3b)
 
     # =======================================================================
     # SUB-TAB 4: Commodities (Energy & Macro Benchmarks)
@@ -934,7 +935,7 @@ def render_markets_section() -> None:
                         )
                 fig_4a.add_hline(y=100, line_dash="dot", line_color="#94A3B8", line_width=1)
                 _apply_plotly_theme(fig_4a, "European & Global Energy Benchmarks (Indexed = 100)", "Index (Start = 100)")
-                st.plotly_chart(fig_4a, width="stretch")
+                show_chart(fig_4a)
             else:
                 fig_4a = make_subplots(
                     rows=2,
@@ -997,7 +998,7 @@ def render_markets_section() -> None:
                     margin=dict(l=55, r=55, t=60, b=40),
                     legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0),
                 )
-                st.plotly_chart(fig_4a, width="stretch")
+                show_chart(fig_4a)
         else:
             st.info("Energy commodity data is currently unavailable.")
 
@@ -1022,7 +1023,7 @@ def render_markets_section() -> None:
                             )
                     fig_4b.add_hline(y=100, line_dash="dot", line_color="#94A3B8", line_width=1)
                     _apply_plotly_theme(fig_4b, "Metals & Agriculture Benchmarks (Indexed = 100)", "Index (Start = 100)")
-                    st.plotly_chart(fig_4b, width="stretch")
+                    show_chart(fig_4b)
                 else:
                     fig_4b = make_subplots(
                         rows=1,
@@ -1052,7 +1053,7 @@ def render_markets_section() -> None:
                         height=340,
                         margin=dict(l=45, r=20, t=55, b=35),
                     )
-                    st.plotly_chart(fig_4b, width="stretch")
+                    show_chart(fig_4b)
         else:
             st.info("Metals & agriculture futures (`yfinance`) are currently unavailable.")
 

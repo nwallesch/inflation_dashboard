@@ -16,6 +16,7 @@ from eurostat_client import (
     month_to_quarter,
 )
 from views.shared import (
+    show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_GREEN,
@@ -371,7 +372,7 @@ def render_macro_section(
             legend=dict(orientation="h", yanchor="top", y=-0.08, xanchor="left", x=0),
             margin=dict(l=20, r=20, t=50, b=80),
         )
-        st.plotly_chart(fig_grid, width="stretch")
+        show_chart(fig_grid)
 
         # Multi-country unemployment trend below
         st.divider()
@@ -391,7 +392,7 @@ def render_macro_section(
                 title=f"Monthly Seasonally Adjusted Unemployment Rate ({start_month} to {end_month})",
             )
             fig_u.update_layout(hovermode="x unified", height=400)
-            st.plotly_chart(fig_u, width="stretch")
+            show_chart(fig_u)
 
     # --- TAB 2: ECONOMIC RELATIONSHIPS ---
     with tab_rel:
@@ -436,7 +437,7 @@ def render_macro_section(
             fig_quad.add_vline(x=0, line_dash="dot", line_color="#666666", annotation_text="0% GDP")
             fig_quad.add_hline(y=2.0, line_dash="dash", line_color="#666666", annotation_text="2.0% ECB Target")
             fig_quad.update_layout(height=440)
-            st.plotly_chart(fig_quad, width="stretch")
+            show_chart(fig_quad)
 
         st.divider()
 
@@ -480,7 +481,7 @@ def render_macro_section(
                 fig_pc.add_hline(y=2.0, line_dash="dash", line_color="#777777")
                 fig_pc.update_traces(marker=dict(size=9), selector=dict(mode="markers"))
                 fig_pc.update_layout(height=440, showlegend=False)
-                st.plotly_chart(fig_pc, width="stretch")
+                show_chart(fig_pc)
                 st.caption("Points are connected chronologically across the selected time window.")
         else:
             if snap_rows:
@@ -499,7 +500,7 @@ def render_macro_section(
                     fig_pc2.update_traces(textposition="top center", marker=dict(size=12))
                     fig_pc2.add_hline(y=2.0, line_dash="dash", line_color="#777777")
                     fig_pc2.update_layout(height=440)
-                    st.plotly_chart(fig_pc2, width="stretch")
+                    show_chart(fig_pc2)
 
     # --- TAB 3: CROSS-COUNTRY MACRO SCORECARD & APIS ---
     with tab_table:

@@ -30,6 +30,7 @@ from eurostat_client import (
     month_to_quarter,
 )
 from views.shared import (
+    show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_ORANGE,
@@ -387,7 +388,7 @@ def render_productivity_section(
                     legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0),
                     margin=dict(l=10, r=10, t=45, b=95),
                 )
-                st.plotly_chart(fig_stack, width="stretch")
+                show_chart(fig_stack)
 
             with col_r:
                 fig_lines = go.Figure()
@@ -443,7 +444,7 @@ def render_productivity_section(
                     legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0),
                     margin=dict(l=10, r=10, t=45, b=95),
                 )
-                st.plotly_chart(fig_lines, width="stretch")
+                show_chart(fig_lines)
 
             emp_basis_lbl = "persons (`THS_PER`)" if emp_unit == "THS_PER" else "hours worked (`THS_HW`)"
             se_note = (
@@ -540,7 +541,7 @@ def render_productivity_section(
                     height=max(360, len(sh_snap) * 28 + 100),
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                st.plotly_chart(fig_csh, width="stretch")
+                show_chart(fig_csh)
 
         # Summary table comparing all definitions across recent quarters
         st.subheader(f"Table 1 — {focus_label} Adjusted vs. Unadjusted Income Shares Across Recent Quarters (%)")
@@ -623,7 +624,7 @@ def render_productivity_section(
                     y=100, line_dash="dot", line_color="#555555", annotation_text="2020 = 100"
                 )
             fig_pu.update_layout(hovermode="x unified", height=440)
-            st.plotly_chart(fig_pu, width="stretch")
+            show_chart(fig_pu)
             st.caption(
                 "When Nominal Unit Labour Costs (ULC) grow faster than Real Labour Productivity, "
                 "domestic wage-cost pressures tend to feed into inflation and compress profit margins."
@@ -658,7 +659,7 @@ def render_productivity_section(
             if "PCH" in prod_unit:
                 fig_cp.add_hline(y=0, line_dash="dot", line_color="#555555")
             fig_cp.update_layout(hovermode="x unified", height=430)
-            st.plotly_chart(fig_cp, width="stretch")
+            show_chart(fig_cp)
 
         st.divider()
 
@@ -804,7 +805,7 @@ def render_productivity_section(
                     height=max(360, len(rk_df) * 28 + 90),
                     margin=dict(l=10, r=40, t=50, b=30),
                 )
-                st.plotly_chart(fig_rk, width="stretch")
+                show_chart(fig_rk)
 
         st.divider()
 
@@ -856,7 +857,7 @@ def render_productivity_section(
                     y=2.0, line_dash="dash", line_color="#666666", annotation_text="2.0% ULC benchmark"
                 )
                 fig_quad.update_layout(height=430)
-                st.plotly_chart(fig_quad, width="stretch")
+                show_chart(fig_quad)
 
         st.divider()
 
@@ -878,7 +879,7 @@ def render_productivity_section(
                 height=max(360, len(hp) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            st.plotly_chart(fig_h, width="stretch")
+            show_chart(fig_h)
 
     # =======================================================================
     # TAB 4: RAW DATA & API EXPLORER

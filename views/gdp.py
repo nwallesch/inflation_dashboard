@@ -28,6 +28,7 @@ from eurostat_client import (
     month_to_quarter,
 )
 from views.shared import (
+    show_chart,
     EUROSTAT_BLUE,
     EUROSTAT_GOLD,
     EUROSTAT_GREEN,
@@ -300,9 +301,8 @@ def render_gdp_section(
                 ),
                 height=360,
                 margin=dict(l=10, r=40, t=50, b=30),
-                plot_bgcolor="white",
             )
-            st.plotly_chart(fig_bar, width="stretch")
+            show_chart(fig_bar)
 
         st.subheader(f"Table 1 — {focus_label} Real GDP and Expenditure Components (YoY %, QoQ %)")
         focus_items_df = gdp_all[gdp_all["geo"] == focus_geo]
@@ -460,7 +460,7 @@ def render_gdp_section(
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 margin=dict(l=10, r=20, t=55, b=30),
             )
-            st.plotly_chart(fig_c, width="stretch")
+            show_chart(fig_c)
             st.caption(
                 f"Source for {focus_label}: **{src_lbl}**. "
                 "When Eurostat omits pre-computed `CON_PPCH_*` (e.g. Germany, Netherlands), contributions are computed from lagged nominal GDP shares × real component growth (`P52_P53` absorbs inventories & chain-linking residual)."
@@ -532,7 +532,7 @@ def render_gdp_section(
                         height=max(380, len(gdp_order) * 28 + 110),
                         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     )
-                    st.plotly_chart(fig_cc, width="stretch")
+                    show_chart(fig_cc)
 
             # Contributions summary table for focus_geo
             st.subheader(f"Table — {focus_label} Growth Contributions Over Recent Quarters ({contrib_basis}, pp)")
@@ -665,7 +665,7 @@ def render_gdp_section(
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     margin=dict(l=10, r=20, t=60, b=30),
                 )
-                st.plotly_chart(fig_sb, width="stretch")
+                show_chart(fig_sb)
 
                 st.divider()
 
@@ -708,7 +708,7 @@ def render_gdp_section(
                         height=max(380, len(sb_snap) * 28 + 110),
                         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     )
-                    st.plotly_chart(fig_sbc, width="stretch")
+                    show_chart(fig_sbc)
 
                 # Focus country sectoral balances table + CSV
                 st.subheader(f"Table — {focus_label} Sectoral Balances (% of GDP)")
@@ -844,7 +844,7 @@ def render_gdp_section(
                     height=410,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                st.plotly_chart(fig_fb, width="stretch")
+                show_chart(fig_fb)
 
                 # Chart 2: Dual Panel — Revenue vs Expenditure & Maastricht Public Debt
                 fig_f2 = make_subplots(
@@ -905,7 +905,7 @@ def render_gdp_section(
                     legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="left", x=0),
                     margin=dict(l=10, r=20, t=45, b=70),
                 )
-                st.plotly_chart(fig_f2, width="stretch")
+                show_chart(fig_f2)
 
                 st.divider()
 
@@ -956,7 +956,7 @@ def render_gdp_section(
                         annotation_text="60% Debt",
                     )
                     fig_fq.update_layout(height=440)
-                    st.plotly_chart(fig_fq, width="stretch")
+                    show_chart(fig_fq)
 
                 # Cross-country fiscal summary table + CSV
                 st.subheader(f"Table — Cross-Country Fiscal Summary ({sel_f_yr}, % of GDP)")
@@ -1023,7 +1023,7 @@ def render_gdp_section(
             if gdp_unit in ("CLV_PCH_SM", "CLV_PCH_PRE", "PD_PCH_SM_EUR"):
                 fig_ts.add_hline(y=0, line_dash="dot", line_color="#555555")
             fig_ts.update_layout(hovermode="x unified", height=440)
-            st.plotly_chart(fig_ts, width="stretch")
+            show_chart(fig_ts)
         else:
             st.info("No GDP time-series data available for the selected countries and metric.")
 
@@ -1084,7 +1084,7 @@ def render_gdp_section(
                 height=max(360, len(rank_df) * 28 + 90),
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            st.plotly_chart(fig_rank, width="stretch")
+            show_chart(fig_rank)
 
         st.divider()
 
@@ -1122,7 +1122,7 @@ def render_gdp_section(
                 fig_sc.add_hline(y=0, line_dash="dot", line_color="#777777")
                 fig_sc.add_vline(x=0, line_dash="dot", line_color="#777777")
                 fig_sc.update_layout(height=420)
-                st.plotly_chart(fig_sc, width="stretch")
+                show_chart(fig_sc)
 
         st.divider()
 
@@ -1149,7 +1149,7 @@ def render_gdp_section(
                 height=max(360, len(hp) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            st.plotly_chart(fig_h, width="stretch")
+            show_chart(fig_h)
 
     # =========================================================================
     # TAB 7: RAW DATA & API EXPLORER
