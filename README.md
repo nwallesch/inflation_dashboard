@@ -28,10 +28,6 @@ An interactive Python web dashboard built with **Streamlit** and **Plotly** that
    - 4-pillar macro scorecard & synchronized 2×2 macro monitor.
    - **Growth vs. Inflation Quadrant** and **Empirical Phillips Curve Explorer** (over time & cross-country).
    - Unified cross-country macroeconomic scorecard with CSV export and full API URL reproducibility.
-8. **🤖 AI Macro Assistant** — Multi-provider (**Google Gemini** & **OpenAI**) with live data tool calling
-   - Dedicated full-page multi-turn chat section plus a compact **"Ask AI about this view"** expander at the bottom of every other dashboard section.
-   - Calls live dashboard data tools (`HICP`, `GDP & Sectoral/Fiscal Balances`, `Wages & Productivity`, `Kaleckian Markups`, `Financial Markets & Commodities`, and `Methodology`) and displays transparent tool-call traces on every reply.
-   - Configure `GEMINI_API_KEY` or `OPENAI_API_KEY` in Streamlit Secrets (`.streamlit/secrets.toml` locally or **App Settings → Secrets** on Streamlit Community Cloud), or enter a key directly in the UI.
 
 ## Project Structure
 
