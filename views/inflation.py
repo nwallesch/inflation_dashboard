@@ -245,10 +245,9 @@ def render_inflation_section(
             show_chart(
                 fig_bar,
                 info=(
-                    "**HICP Main Components (Annual Rate, %)**\n\n"
-                    "Compares the latest 12-month HICP inflation rate across headline (`TOTAL`) and major "
-                    "COICOP 2018 categories (Services, Food, Energy, Non-energy industrial goods) from "
-                    "Eurostat `prc_hicp_minr`. Bars above 2% sit above the ECB's medium-term target."
+                    "**Reading Inflation Persistence**\n\n"
+                    "- **Services (`SERV`)** is the stickiest component (~45% of the HICP basket) and tracks domestic wage growth closely.\n"
+                    "- **Energy (`NRG`)** is the most volatile and often swings sharply on 12-month **base effects** even when current prices are flat."
                 ),
             )
 
@@ -487,10 +486,9 @@ def render_inflation_section(
                 show_chart(
                 fig_contrib,
                 info=(
-                    "**Weighted Percentage-Point Contributions to HICP Inflation**\n\n"
-                    "Decomposes headline annual inflation into weighted percentage-point contributions using "
-                    "annual COICOP item weights (`prc_hicp_iw`, in ‰). Stacked bars sum approximately to the "
-                    "overlaid headline inflation line."
+                    "**Why Weights Change Every January**\n\n"
+                    "- Eurostat updates HICP consumption weights (`prc_hicp_iw`) annually to reflect shifting household spending patterns.\n"
+                    "- Watch whether **Services** (blue) is replacing **Energy** (red) as the dominant driver — a shift from external supply shocks to persistent domestic inflation."
                 ),
             )
                 st.caption(
@@ -615,10 +613,9 @@ def render_inflation_section(
                 show_chart(
                 fig_scat,
                 info=(
-                    "**Inflation Momentum (Annual vs. Monthly Rate)**\n\n"
-                    "Plots 12-month inflation (x-axis) against the latest 1-month change (y-axis) across "
-                    "countries. Countries in the upper-right have both elevated and still-accelerating inflation; "
-                    "lower-right signals disinflationary cooling."
+                    "**Spotting Turning Points Before YoY Moves**\n\n"
+                    "- Annual inflation (`YoY`) is backward-looking and heavily affected by 12-month base effects.\n"
+                    "- Monthly rates (`MoM`) are unadjusted (NSA), so expect seasonal dips in January/July (clothing sales) and spikes in summer (package holidays)."
                 ),
             )
 

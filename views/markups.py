@@ -469,10 +469,10 @@ def render_markups_section(focus_geo: str) -> None:
         show_chart(
             fig1,
             info=(
-                "**Corporate (S11) vs. Economy-Wide Kaleckian Markup Trend**\n\n"
-                "Plots the gross Kaleckian markup `m = B2G / (D1 + P2)` (gross operating surplus divided by "
-                "labour plus intermediate input costs) for pure Non-Financial Corporations (`nasa_10_nf_tr`, `S11`) "
-                "alongside Total Economy, ex-Real Estate (`L68`), and Market Economy benchmarks (`nama_10_a64`)."
+                "**Why S11 Differs from Total Economy Markups**\n\n"
+                "- **Pure Corporate (`S11`):** Contains zero mixed income from self-employment and excludes owner-occupied housing, making it the cleanest macro benchmark for corporate pricing power.\n"
+                "- **Real Estate (`L68`):** Imputed homeowner rents inflate economy-wide operating surplus with tiny labour costs, lifting total-economy markups artificially.\n"
+                "- **Market Economy:** Strips out `L68`, public administration/health/education (`O–Q`), and households (`T`) to approximate private-sector pricing."
             ),
         )
 
@@ -617,10 +617,10 @@ def render_markups_section(focus_geo: str) -> None:
             show_chart(
             fig2,
             info=(
-                "**Greedflation vs. Cost-Ratio Pass-Through Counterfactual (Corporate S11)**\n\n"
-                "Compares the actual corporate profit share `h = B2G / (D1 + B2G)` against the **constant-markup "
-                "counterfactual** holding `m` fixed at its baseline. Shaded gaps above the counterfactual reflect "
-                "pure markup expansion (`Δh_markup > 0`); gaps below reflect markup compression."
+                "**The Kaleckian Sellers' Inflation Insight**\n\n"
+                "- **Mechanical pass-through:** If firms keep a *constant* percentage markup `m` when imported energy/material costs (`P2`) surge faster than wages (`D1`), the domestic profit share `h` rises *automatically* (`h_const_m` moves up).\n"
+                "- **Pure markup expansion:** Only the gap *above* the dashed counterfactual reflects firms raising their percentage markup.\n"
+                "- **Tip:** Compare `2019` vs. `2015–2019 Average` baselines to check sensitivity to pre-pandemic cyclical conditions."
             ),
         )
             st.caption(
@@ -805,10 +805,10 @@ def render_markups_section(focus_geo: str) -> None:
             show_chart(
             fig3,
             info=(
-                "**Sectoral Markup Shifts (NACE A*64)**\n\n"
-                "Ranks individual NACE A*64 industries (`nama_10_a64` + `nama_10_a64_e`) by either raw markup "
-                "change (`Δm` in pp) or cost-weighted aggregate contribution between the selected baseline and "
-                "end year, identifying which upstream or distribution sectors drove pricing power."
+                "**Raw Δm vs. Size-Weighted Contribution**\n\n"
+                "- **Raw Δm (pp):** Shows which individual industries expanded or compressed margins most sharply, regardless of sector size.\n"
+                "- **Size-Weighted Contribution:** Multiplies each sector's shift by its share of total direct costs (`D1_adj + P2`), showing which sectors actually moved the macro aggregate.\n"
+                "- **Caveat:** Sectors flagged with `⚠` have `<50%` salaried employees, making self-employment wage imputation noisier — cross-check with the Unadjusted toggle."
             ),
         )
 

@@ -328,10 +328,10 @@ def render_wages_productivity_section(
         show_chart(
             fig1,
             info=(
-                "**Real Wages vs. Labour Productivity (Rebased = 100)**\n\n"
-                "Compares **Consumer Real Wages** (HICP-deflated purchasing power), **Producer Real Wages** "
-                "(GDP-deflated firm labour cost), and **Real Labour Productivity** (`namq_10_lp_ulc`). "
-                "The shaded wedge between Consumer and Producer real wages captures terms-of-trade / import-price shocks."
+                "**Why Consumer & Producer Real Wages Diverge**\n\n"
+                "- **Consumer Real Wage** (`W / HICP`) measures household purchasing power, including imported energy and food.\n"
+                "- **Producer Real Wage** (`W / GDP Deflator`) measures real labour cost relative to domestic output prices.\n"
+                "- **Key caveat:** In `2020-Q2`, pandemic short-time-work schemes (`Kurzarbeit`) kept low-wage workers off hours/payrolls, causing an artificial upward spike in average wages and productivity per hour."
             ),
         )
         st.caption(
@@ -447,10 +447,10 @@ def render_wages_productivity_section(
             show_chart(
                 fig1b,
                 info=(
-                    "**Cumulative Real-Wage Gains / Losses vs. Productivity (% of 1 Annual Wage)**\n\n"
-                    "Accumulates quarterly real-wage gaps relative to productivity since the chosen start quarter "
-                    "(divided by 4 to express in % of one annual base-period wage). Splits the total purchasing-power "
-                    "transfer into **Domestic Distribution** (labour vs. capital) and **Terms-of-Trade** (import prices)."
+                    "**How to Interpret Cumulative Transfers**\n\n"
+                    "- **Stock vs. Flow:** Even if real wages later return to the productivity line, the *area* spent below it represents permanent foregone purchasing power.\n"
+                    "- **Unit intuition:** Every `−4` index points sustained for 4 quarters equals `−4%` of one annual wage (`−0.48` months of pay).\n"
+                    "- **Tip:** Switch the start quarter to `2021-Q4` to isolate the post-pandemic inflation wave without the 2020 lockdown composition spike."
                 ),
             )
             st.caption(
@@ -524,10 +524,10 @@ def render_wages_productivity_section(
             show_chart(
                 fig2,
                 info=(
-                    "**Unit Labour Cost (ULC) Growth Decomposition (YoY %)**\n\n"
-                    "Breaks down Nominal ULC growth (`namq_10_lp_ulc`) into **Nominal Compensation Growth (+)** "
-                    "and **Productivity Contribution (inverted, −)**. Higher productivity pulls ULC down; sustained "
-                    "ULC growth above the 2.0% dashed line signals domestic inflationary pressure."
+                    "**Why Central Banks Watch ULC**\n\n"
+                    "- **Rule of thumb:** Nominal wage growth of `3.5%` with `1.5%` productivity growth yields `2.0%` ULC growth — consistent with the ECB's 2% inflation target if profit markups stay constant.\n"
+                    "- **Log vs. Standard YoY:** Exact log-growth (`Δln`) eliminates the small cross-product residual `comp × prod` during large swings.\n"
+                    "- **Caveat:** Short-term productivity dips during recessions mechanically push ULC up (labour hoarding) even when wage settlements are cooling."
                 ),
             )
             max_resid = float(d_df["ulc_log_resid" if use_log_ulc else "ulc_decomp_resid"].abs().max())
@@ -620,10 +620,10 @@ def render_wages_productivity_section(
         show_chart(
             fig3,
             info=(
-                "**Negotiated vs. Realized Wage Growth (YoY %)**\n\n"
-                "Compares realized Eurostat LCI Wages & Salaries (`D11`) and Non-Wage Costs (`D12`) against "
-                "the ECB's Indicator of Negotiated Wage Rates (`STS/INWR`, Euro Area). When realized wages "
-                "outpace negotiated rates, positive **wage drift** reflects tight labour markets or bonuses."
+                "**Reading Wage Drift & One-Off Effects**\n\n"
+                "- **Negotiated wages** reflect multi-year collective bargaining agreements and move with a lag to past inflation.\n"
+                "- **Positive wage drift** (realized `D11` > negotiated) signals tight labour markets, overtime, or bonuses.\n"
+                "- **Caveat:** One-off tax-free inflation compensation bonuses (e.g. Germany's *Inflationsausgleichsprämie* in 2023–24) create sharp spikes followed by mechanical base-effect drops a year later."
             ),
         )
         if res_inw.status != "OK":
@@ -686,10 +686,10 @@ def render_wages_productivity_section(
             show_chart(
                 fig4,
                 info=(
-                    "**Sectoral Labour Cost Dynamics (Total Labour Cost, YoY %)**\n\n"
-                    "Tracks calendar-adjusted total labour cost growth (`lc_lci_r2_q`, `D1_D4_MD5`) across "
-                    "Industry (`B-E`), Construction (`F`), Market Services (`G-N`), and Public/Non-Market "
-                    "Services (`O-S`) to show where cost pressures are concentrated."
+                    "**Why Sectoral Divergence Matters for Inflation**\n\n"
+                    "- **Market Services (`G-N`)** are labour-intensive and least exposed to foreign competition, so high wage growth here passes through most directly into sticky core services inflation.\n"
+                    "- **Industry (`B-E`)** faces global export competition and higher capital intensity, so cost spikes squeeze margins faster.\n"
+                    "- **Public Services (`O-S`)** often lag private-sector settlements due to multi-year fiscal bargaining cycles."
                 ),
             )
         else:

@@ -230,10 +230,9 @@ def _render_macro_markets_section(start_month: str, end_month: str) -> None:
             show_chart(
                 fig_p1,
                 info=(
-                    "**ECB Policy Rate Corridor (% p.a.)**\n\n"
-                    "Displays the ECB's three key policy rates (`FM` dataflow): Deposit Facility Rate (**DFR**), "
-                    "Main Refinancing Operations (**MRO**), and Marginal Lending Facility (**MLF**), with daily "
-                    "**€STR** overnight rate optionally overlaid."
+                    "**How the ECB Corridor Works**\n\n"
+                    "- Under today's ample excess liquidity, overnight money-market rates (**€STR**) track the floor (**DFR**, Deposit Facility Rate) rather than **MRO**.\n"
+                    "- Since September 2024, the ECB narrowed the `MRO − DFR` spread from `50 bps` to `15 bps` under its updated operational framework."
                 ),
             )
         else:
@@ -296,10 +295,9 @@ def _render_macro_markets_section(start_month: str, end_month: str) -> None:
             show_chart(
                 fig_p2,
                 info=(
-                    "**Euro Area AAA Yield Curve Snapshot (3M–30Y)**\n\n"
-                    "Plots the latest daily ECB Euro Area AAA sovereign spot curve (`YC`, solid) versus 1 year "
-                    "ago (dashed), with an optional US Treasury curve overlay (`FRED DGS*`). Upward slopes signal "
-                    "normal term premia; inverted slopes (short > long) often precede slowdowns."
+                    "**Comparing Curve Shifts Over 1 Year**\n\n"
+                    "- **Front-end drop (`3M–2Y`):** Driven directly by ECB rate cuts and lower near-term policy expectations.\n"
+                    "- **Long-end shift (`10Y–30Y`):** Reflects term premia, fiscal issuance, and global duration spillovers (toggle **US Treasury Curve** to see transatlantic rate divergence)."
                 ),
             )
         else:
@@ -355,9 +353,9 @@ def _render_macro_markets_section(start_month: str, end_month: str) -> None:
             show_chart(
                 fig_p3,
                 info=(
-                    "**Brent Crude & Dutch TTF Natural Gas**\n\n"
-                    "Tracks global oil (**Brent**, USD/bbl) alongside Europe's benchmark wholesale gas price "
-                    "(**Dutch TTF**, EUR/MWh). Toggle `Index = 100` to compare cumulative percentage moves directly."
+                    "**Energy Pass-Through to European Macro**\n\n"
+                    "- **Brent (`USD/bbl`)** feeds rapidly (within weeks) into petrol/diesel prices (`HICP Energy`).\n"
+                    "- **Dutch TTF (`EUR/MWh`)** feeds into European electricity tariffs, household heating bills, and energy-intensive industrial production with a 1–6 month contract lag."
                 ),
             )
         else:
@@ -829,10 +827,9 @@ def render_macro_section(
                 show_chart(
                     fig_pc,
                     info=(
-                        "**Empirical Phillips Curve Over Time**\n\n"
-                        "Traces the relationship between Unemployment (x-axis) and HICP Inflation (y-axis) across "
-                        "time for the focus country, illustrating shifts between flat pre-2021 curves and steep "
-                        "post-pandemic supply/demand inflation episodes."
+                        "**Reading Phillips Curve Regimes**\n\n"
+                        "- **Horizontal movement (flat curve):** Unemployment changes with little effect on inflation (typical of 2014–2019).\n"
+                        "- **Vertical jump:** Supply/energy shocks push inflation up sharply *without* a major drop in unemployment (2021–2023), followed by vertical disinflation as shocks unwind."
                     ),
                 )
                 st.caption("Points are connected chronologically across the selected time window.")

@@ -305,10 +305,10 @@ def render_gdp_section(
             show_chart(
                 fig_bar,
                 info=(
-                    "**GDP & Expenditure Components Snapshot (Latest Quarter)**\n\n"
-                    "Compares the latest seasonally and calendar-adjusted (`SCA`) growth rate of Real GDP (`B1GQ`) "
-                    "and its main expenditure components (Households, Government, Investment, Exports, Imports) "
-                    "from Eurostat `namq_10_gdp`."
+                    "**Reading Expenditure Components**\n\n"
+                    "- **Household consumption (`P31`)** is typically ~50–55% of GDP, so modest shifts here carry large macro weight.\n"
+                    "- **Investment (`P51G`)** is far more cyclical and interest-rate sensitive than consumption.\n"
+                    "- **Imports (`P7`)** subtract from GDP in the expenditure identity — falling imports can mechanically boost net exports during weak domestic demand."
                 ),
             )
 
@@ -471,10 +471,9 @@ def render_gdp_section(
             show_chart(
                 fig_c,
                 info=(
-                    "**Contributions to Real GDP Growth (Percentage Points)**\n\n"
-                    "Decomposes Real GDP growth (`B1GQ`, dark line) into stacked percentage-point contributions from "
-                    "Household Consumption, Government Consumption, Investment (GFCF), Inventories, and Net Exports "
-                    "(`namq_10_gdp`). Positive bars add to growth; negative bars subtract from it."
+                    "**How to Read Growth Quality**\n\n"
+                    "- **Domestic-led growth** (blue Households + amber Investment) is generally more durable than growth reliant on volatile **Inventories** (magenta).\n"
+                    "- **Trade split tip:** Use the sidebar toggle to split Net Exports into gross Exports and Imports — a positive Net Export bar driven by *falling imports* signals weak domestic demand, not strong exports."
                 ),
             )
             st.caption(
@@ -551,9 +550,10 @@ def render_gdp_section(
                     show_chart(
                 fig_cc,
                 info=(
-                    "**Cross-Country GDP Growth Contributions (Latest Quarter)**\n\n"
-                    "Compares how each expenditure component contributed to Real GDP growth across selected "
-                    "European economies in the latest quarter, showing whether growth is domestic-demand or trade-led."
+                    "**Spotting Growth Models Across Europe**\n\n"
+                    "- Export-oriented economies (e.g. Germany, Netherlands, Ireland) often show larger Net Export swings.\n"
+                    "- Southern European recoveries (e.g. Spain, Greece) frequently show stronger household consumption and tourism-driven service exports.\n"
+                    "- Note: Irish GDP (`IE`) is heavily affected by multinational intellectual-property and aircraft-leasing flows."
                 ),
             )
 
@@ -691,10 +691,10 @@ def render_gdp_section(
                 show_chart(
                 fig_sb,
                 info=(
-                    "**Wynne Godley Sectoral Financial Balances (% of GDP)**\n\n"
-                    "Shows annual net lending (+) / net borrowing (−) by institutional sector (`nasa_10_nf_tr`, `B9`). "
-                    "By accounting identity, **Private + General Government + Rest of World = 0% of GDP**: a government "
-                    "deficit or current-account surplus corresponds to a private-sector financial surplus."
+                    "**Economic Intuition (Godley's Identity)**\n\n"
+                    "- Because every Euro spent is someone else's income, all three sectors **cannot** run surpluses simultaneously (`Private + Gov + RoW ≡ 0`).\n"
+                    "- **Rest of World (`S2`)** is the mirror image of the country's current account: a negative `S2` bar means the country runs an *external surplus* (lending to foreigners).\n"
+                    "- If the private sector desires a large financial surplus (e.g. Germany), it must be accommodated by either a government deficit or a current-account surplus."
                 ),
             )
 
@@ -742,10 +742,9 @@ def render_gdp_section(
                     show_chart(
                 fig_sbc,
                 info=(
-                    "**Cross-Country Sectoral Financial Balances (% of GDP)**\n\n"
-                    "Compares Private, General Government, and Rest-of-World net lending/borrowing across countries "
-                    "for the selected year (`nasa_10_nf_tr`), sorted by external balance to highlight export-surplus "
-                    "versus domestic-demand-driven economies."
+                    "**Comparing Macro Imbalances Across Countries**\n\n"
+                    "- Countries near the top with deeply negative `Rest of World (S2)` bars are large net exporters (external surplus).\n"
+                    "- Countries where `Private` is negative (net borrowing) alongside a fiscal deficit rely on foreign capital inflows (`S2 > 0`), historically a vulnerability during credit tightening."
                 ),
             )
 
@@ -886,10 +885,9 @@ def render_gdp_section(
                 show_chart(
                 fig_fb,
                 info=(
-                    "**Headline vs. Primary Fiscal Balance (% of GDP)**\n\n"
-                    "Plots General Government (`S13`) headline fiscal balance (`B9`), primary balance (`B9 + D41PAY`, "
-                    "excluding interest payments), and interest expenditure (`gov_10a_main`). The −3% dashed line "
-                    "marks the EU Maastricht deficit reference threshold."
+                    "**Why the Primary Balance Matters**\n\n"
+                    "- The **Primary Balance** (`B9 + Interest`) strips out inherited debt-service costs and measures the *current* discretionary fiscal stance.\n"
+                    "- When nominal GDP growth (`g`) is below the effective interest rate (`r`), a country needs a primary surplus to stabilize its debt-to-GDP ratio."
                 ),
             )
 
@@ -955,10 +953,9 @@ def render_gdp_section(
                 show_chart(
                 fig_f2,
                 info=(
-                    "**Government Revenue, Expenditure & Maastricht Gross Debt (% of GDP)**\n\n"
-                    "Left/top shows General Government total revenue (`TR`), expenditure (`TE`), and public investment "
-                    "(`P51G`, `gov_10a_main`); right/bottom tracks Maastricht Gross Debt (`GD`, `gov_10dd_edpt1`) "
-                    "against the 60% EU reference value."
+                    "**Fiscal Structure & Public Investment Quality**\n\n"
+                    "- Comparing **Revenue (`TR`)** and **Expenditure (`TE`)** shows the size of the public sector relative to GDP (typically ~45–55% in Western Europe vs. ~35–40% in CEE).\n"
+                    "- Watch **Public Investment (`P51G`)**: fiscal consolidations often cut public investment first, which can weigh on long-run potential growth."
                 ),
             )
 
@@ -1014,9 +1011,9 @@ def render_gdp_section(
                     show_chart(
                 fig_fq,
                 info=(
-                    "**Fiscal Position Quadrant: Fiscal Balance vs. Public Debt (% of GDP)**\n\n"
-                    "Maps countries by Maastricht Gross Debt (x-axis) and Headline Fiscal Balance (y-axis). "
-                    "Dashed reference lines mark the EU's 60% debt and −3% deficit benchmarks."
+                    "**Reading the EU Fiscal Surveillance Map**\n\n"
+                    "- **Upper-left (`Debt < 60%`, `Balance > −3%`):** Satisfies both Maastricht benchmarks.\n"
+                    "- **Lower-right (`Debt > 60%`, `Balance < −3%`):** Subject to EU Excessive Deficit Procedure (EDP) scrutiny and higher sovereign-spread sensitivity when rates rise."
                 ),
             )
 

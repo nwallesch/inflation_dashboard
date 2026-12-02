@@ -431,10 +431,8 @@ def render_wages_section(
             show_chart(
                 fig_rw,
                 info=(
-                    "**Nominal vs. Estimated Real Wage Growth (YoY %)**\n\n"
-                    "Compares quarterly nominal wage growth (`lc_lci_r2_q`) against quarterly-averaged HICP "
-                    "inflation (`prc_hicp_minr`). The difference estimates real purchasing-power gains (positive) "
-                    "or losses (negative) for workers."
+                    "**Caveat: Calendar-Adjusted Wages vs. Unadjusted HICP**\n\n"
+                    "- Eurostat's Labour Cost Index (`lc_lci_r2_q`) is **calendar-adjusted (`CA`)**, whereas headline HICP is unadjusted — for seasonally adjusted Consumer vs. Producer real wages and cumulative gains/losses, see the **Wages & Productivity** section."
                 ),
             )
             st.caption(

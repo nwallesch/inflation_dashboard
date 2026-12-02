@@ -473,10 +473,10 @@ def render_markets_section() -> None:
             show_chart(
                 fig_1a,
                 info=(
-                    "**10-Year Sovereign Yield Spreads vs. German Bund (bps)**\n\n"
-                    "Measures sovereign credit/fragmentation risk (`(yield_i − yield_DE) × 100`). Wider positive "
-                    "spreads (e.g. BTP–Bund, OAT–Bund) indicate higher perceived fiscal or political risk; "
-                    "US–Bund reflects transatlantic monetary-policy and growth differentials."
+                    "**How to Read Sovereign Spreads**\n\n"
+                    "- **Intra-Eurozone spreads (e.g. BTP–Bund, OAT–Bund):** Because all issuers borrow in EUR, spreads reflect perceived sovereign credit risk, fiscal trajectory, political risk, and ECB fragmentation-tool backstops.\n"
+                    "- **US–Bund spread:** Reflects Fed vs. ECB rate differentials, inflation expectations, and term-premium divergence (not default risk).\n"
+                    "- **Rule of thumb:** `100 bps = 1.00 percentage point`."
                 ),
             )
             st.caption(
@@ -533,9 +533,9 @@ def render_markets_section() -> None:
             show_chart(
                 fig_1b,
                 info=(
-                    "**10-Year Nominal Sovereign Bond Yield Levels (% p.a.)**\n\n"
-                    "Shows outright 10-year government borrowing costs for Germany (daily Bundesbank `BBSSY`), "
-                    "the United States (daily FRED `DGS10`), and Euro Area peers (Eurostat `irt_lt_mcby_m`)."
+                    "**Why Nominal Yield Levels Matter Alongside Spreads**\n\n"
+                    "- A stable spread can still mean sharply tighter financial conditions if the German Bund benchmark itself jumps from `0%` to `3%`.\n"
+                    "- Compare 10Y nominal yields against long-run inflation expectations (~2%) to gauge real long-term borrowing costs."
                 ),
             )
 
@@ -630,10 +630,10 @@ def render_markets_section() -> None:
             show_chart(
                 fig_2a,
                 info=(
-                    "**Term Structure Snapshot (3M to 30Y)**\n\n"
-                    "Plots yield curves across maturities for ECB Euro Area AAA (`G_N_A`), ECB All-Issuer (`G_N_C`), "
-                    "US Treasuries (`FRED DGS*`), and the monthly EOM Bundesbank Zero-Coupon EUR Swap Curve (`BBSDI`). "
-                    "Dashed lines overlay the chosen historical comparison date."
+                    "**Reading Curve Shapes & Swap Spreads**\n\n"
+                    "- **Front end (`3M–2Y`):** Anchored by current central bank policy rates and near-term hike/cut expectations.\n"
+                    "- **Long end (`10Y–30Y`):** Reflects long-run growth, inflation expectations, and fiscal/duration term premia.\n"
+                    "- **EUR Swap vs. AAA curve:** The gap (`Swap − AAA`) is the **swap spread** — wider positive swap spreads signal collateral scarcity or flight-to-safety into German Bunds."
                 ),
             )
         else:
@@ -687,9 +687,9 @@ def render_markets_section() -> None:
             show_chart(
                 fig_2b,
                 info=(
-                    "**Yield Curve Slopes: US 2s10s vs. Euro Area AAA 2s10s (bps)**\n\n"
-                    "Computes `(10Y − 2Y) × 100` in basis points. Values below the red `0 bps` line indicate "
-                    "yield-curve inversion, historically a key market signal of tight policy and recession risk."
+                    "**Why 2s10s Inversions & Un-Inversions Matter**\n\n"
+                    "- **Inversion (`< 0 bps`):** Markets expect policy rates to be cut in the future because current monetary policy is restrictive.\n"
+                    "- **Bull steepening (re-steepening back above 0):** Historically, recessions often begin *after* the curve un-inverts as the central bank starts cutting short rates."
                 ),
             )
 
@@ -752,10 +752,10 @@ def render_markets_section() -> None:
             show_chart(
                 fig_3a,
                 info=(
-                    "**Euro Area Policy & Money Market Rates (% p.a.)**\n\n"
-                    "Compares the ECB Deposit Facility Rate (`DFR`, step line) and overnight **€STR** against "
-                    "daily **Euribor** (`1M`, `3M`, `6M`, `12M` from Bundesbank `BBIG1`). Longer Euribor tenors "
-                    "above DFR/€STR price in expected hikes or bank funding premia; below DFR prices in rate cuts."
+                    "**How Money Market Rates Price ECB Moves**\n\n"
+                    "- **€STR** sits slightly below the ECB Deposit Facility Rate (`DFR`) under ample excess liquidity.\n"
+                    "- **Euribor (`3M–12M`)** incorporates both expected ECB policy moves over the tenor *and* unsecured bank credit/liquidity risk.\n"
+                    "- When **12M Euribor** drops below **3M Euribor**, money markets are actively pricing ECB rate cuts."
                 ),
             )
 
@@ -903,10 +903,9 @@ def render_markets_section() -> None:
             show_chart(
                 fig_3b,
                 info=(
-                    "**Transatlantic Policy Corridors & Money Market Spreads**\n\n"
-                    "Top panel compares ECB `DFR`/`€STR` with the Fed Funds Target Range (`DFEDTARL`–`DFEDTARU`) "
-                    "and `SOFR`. Bottom panel tracks `Euribor 3M − €STR` (bank term/credit spread) and `SOFR − €STR` "
-                    "(transatlantic short-rate differential) in basis points."
+                    "**Reading Policy Divergence & Bank Stress**\n\n"
+                    "- **`SOFR − €STR` (purple dotted):** Captures the transatlantic overnight carry differential — a key driver of EUR/USD exchange-rate pressure.\n"
+                    "- **`Euribor 3M − €STR` (orange):** Spikes sharply either ahead of rapid ECB rate hikes or during episodes of interbank funding stress."
                 ),
             )
 
@@ -984,9 +983,9 @@ def render_markets_section() -> None:
                 show_chart(
                     fig_4a,
                     info=(
-                        "**European & Global Energy Benchmarks (Indexed = 100)**\n\n"
-                        "Rebases Dutch TTF natural gas, Brent crude, WTI crude, and US Henry Hub gas to `100` "
-                        "at the start of your date window so relative price surges can be compared on one scale."
+                        "**Why Dutch TTF Matters More Than Oil for European Inflation**\n\n"
+                        "- European electricity prices are frequently set at the margin by gas-fired power plants, so **TTF** surges feed directly into both household utility bills (`HICP Energy`) and industrial input costs (`P2`).\n"
+                        "- In Indexed mode, watch how TTF's percentage volatility dwarfs crude oil during supply shocks."
                     ),
                 )
             else:
@@ -1054,10 +1053,9 @@ def render_markets_section() -> None:
                 show_chart(
                     fig_4a,
                     info=(
-                        "**European & Global Energy Benchmarks (Native Units)**\n\n"
-                        "Top panel plots **Dutch TTF Natural Gas** (`EUR/MWh`, Europe's key wholesale gas benchmark); "
-                        "bottom panel plots **Brent** and **WTI** crude (`USD/bbl`, left axis) alongside **US Henry Hub** "
-                        "gas (`USD/MMBtu`, right axis)."
+                        "**Reading Regional Gas & Oil Spreads**\n\n"
+                        "- **TTF vs. Henry Hub:** Because LNG liquefaction and shipping are capacity-constrained, European gas (`EUR/MWh`) can trade at a steep structural premium to US Henry Hub (`USD/MMBtu`), creating a competitiveness headwind for European industry.\n"
+                        "- **Brent vs. WTI:** Brent is the global seaborne benchmark most relevant for European fuel prices."
                     ),
                 )
         else:
@@ -1087,9 +1085,10 @@ def render_markets_section() -> None:
                     show_chart(
                         fig_4b,
                         info=(
-                            "**Metals & Agriculture Benchmarks (Indexed = 100)**\n\n"
-                            "Rebases Copper (`HG=F`, industrial-cycle proxy), Gold (`GC=F`, safe-haven/real-rate hedge), "
-                            "and Wheat (`ZW=F`, food-inflation input) to `100` at the window start."
+                            "**Macro Signals from Metals & Agriculture**\n\n"
+                            "- **Copper ('Dr. Copper'):** Sensitive to global manufacturing, construction, and Chinese industrial demand.\n"
+                            "- **Gold:** Responds strongly to US real yields, geopolitical risk, and central-bank reserve diversification.\n"
+                            "- **Wheat:** Leads processed-food inflation with a ~3–6 month lag."
                         ),
                     )
                 else:
@@ -1124,9 +1123,10 @@ def render_markets_section() -> None:
                     show_chart(
                         fig_4b,
                         info=(
-                            "**Metals & Agriculture Benchmarks (Native Units)**\n\n"
-                            "Displays continuous futures (`yfinance`) for **Copper** (`USD/lb`, global manufacturing barometer), "
-                            "**Gold** (`USD/oz`, safe-haven & inflation hedge), and **Wheat** (`USc/bu`, food-price benchmark)."
+                            "**Macro Signals from Metals & Agriculture**\n\n"
+                            "- **Copper (`USD/lb`):** Leading indicator for global industrial production and electrification capex.\n"
+                            "- **Gold (`USD/oz`):** Tends to rally when real interest rates fall or fiscal/geopolitical uncertainty rises.\n"
+                            "- **Wheat (`USc/bu`):** Key upstream input for European food inflation (`HICP Food`)."
                         ),
                     )
         else:

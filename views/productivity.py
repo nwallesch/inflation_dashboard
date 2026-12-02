@@ -391,10 +391,9 @@ def render_productivity_section(
                 show_chart(
                 fig_stack,
                 info=(
-                    "**Income Shares (100% Factor-Income Decomposition)**\n\n"
-                    "Splits total income between the **Wage Share** and **Profit Share** (`namq_10_gdp` + "
-                    "`namq_10_a10_e`). Under the AMECO/EC adjusted basis, average employee compensation is imputed "
-                    "to self-employed workers so shifts in self-employment do not distort the labour share."
+                    "**Why Self-Employment Adjustment Matters**\n\n"
+                    "- Unadjusted national accounts lump self-employed labour earnings into **Gross Operating Surplus & Mixed Income (`B2A3G`)**, making countries with many sole proprietors (e.g. Italy, Greece) look artificially profit-heavy.\n"
+                    "- Imputing the average employee wage (`EMP_DC / SAL_DC`) corrects this distortion — the standard AMECO/European Commission convention."
                 ),
             )
 
@@ -455,9 +454,9 @@ def render_productivity_section(
                 show_chart(
                 fig_lines,
                 info=(
-                    "**Wage Share vs. Profit Share (Adjusted vs. Unadjusted & Corporate S11)**\n\n"
-                    "Compares the self-employment-adjusted wage and profit shares against unadjusted shares "
-                    "and Eurostat's Non-Financial Corporations (`S11`) gross profit share (`nasq_10_ki`)."
+                    "**Factor Cost vs. Market Prices & Corporate S11**\n\n"
+                    "- **Factor cost** (`D1 + B2A3G`) excludes net taxes on production & imports (`D2X3`), preventing VAT or energy-subsidy changes from distorting the labour/capital split.\n"
+                    "- **Corporate `S11` (`nasq_10_ki`)** excludes households and imputed housing rents, providing a pure corporate-sector cross-check."
                 ),
             )
 
@@ -649,10 +648,9 @@ def render_productivity_section(
             show_chart(
                 fig_pu,
                 info=(
-                    "**Real Labour Productivity vs. Nominal Unit Labour Costs (ULC)**\n\n"
-                    "Compares quarterly Real Labour Productivity (`RLPR`) and Nominal Unit Labour Costs (`NULC`) "
-                    "from Eurostat `namq_10_lp_ulc`. When ULC rises much faster than productivity, domestic "
-                    "cost pressures build up."
+                    "**Hours Worked vs. Per Person Employed**\n\n"
+                    "- **Per hour worked (`HW`)** captures true hourly efficiency and avoids distortions from part-time work or short-time-work (`Kurzarbeit`) schemes.\n"
+                    "- **Per person (`PER`)** drops sharply when firms hoard labour by cutting average hours rather than headcount."
                 ),
             )
             st.caption(
