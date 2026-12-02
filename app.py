@@ -69,6 +69,14 @@ st.markdown(
             color: #5A6577;
             margin-top: 0.35rem;
         }
+        [data-testid="stPopover"] > div > button {
+            padding: 0.12rem 0.45rem !important;
+            min-height: 1.65rem !important;
+            font-size: 0.82rem !important;
+            border-radius: 999px !important;
+            color: #4A5568;
+            border-color: #CBD5E1;
+        }
     </style>
     """,
     unsafe_allow_html=True,
@@ -275,6 +283,20 @@ if dark_mode:
             .stDownloadButton > button:hover {
                 border-color: #3B82F6 !important;
                 color: #60A5FA !important;
+            }
+            [data-testid="stPopover"] > div > button {
+                background-color: #1E293B !important;
+                color: #94A3B8 !important;
+                border-color: #334155 !important;
+            }
+            [data-testid="stPopover"] > div > button:hover {
+                color: #60A5FA !important;
+                border-color: #3B82F6 !important;
+            }
+            [data-testid="stPopoverBody"] {
+                background-color: #111827 !important;
+                color: #E2E8F0 !important;
+                border: 1px solid #334155 !important;
             }
             hr {
                 border-color: #1F2937 !important;

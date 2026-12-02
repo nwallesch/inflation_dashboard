@@ -227,7 +227,15 @@ def _render_macro_markets_section(start_month: str, end_month: str) -> None:
                 margin=dict(l=40, r=10, t=42, b=30),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
             )
-            show_chart(fig_p1)
+            show_chart(
+                fig_p1,
+                info=(
+                    "**ECB Policy Rate Corridor (% p.a.)**\n\n"
+                    "Displays the ECB's three key policy rates (`FM` dataflow): Deposit Facility Rate (**DFR**), "
+                    "Main Refinancing Operations (**MRO**), and Marginal Lending Facility (**MLF**), with daily "
+                    "**€STR** overnight rate optionally overlaid."
+                ),
+            )
         else:
             st.info("ECB policy rates unavailable.")
 
@@ -285,7 +293,15 @@ def _render_macro_markets_section(start_month: str, end_month: str) -> None:
                 margin=dict(l=40, r=10, t=42, b=30),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
             )
-            show_chart(fig_p2)
+            show_chart(
+                fig_p2,
+                info=(
+                    "**Euro Area AAA Yield Curve Snapshot (3M–30Y)**\n\n"
+                    "Plots the latest daily ECB Euro Area AAA sovereign spot curve (`YC`, solid) versus 1 year "
+                    "ago (dashed), with an optional US Treasury curve overlay (`FRED DGS*`). Upward slopes signal "
+                    "normal term premia; inverted slopes (short > long) often precede slowdowns."
+                ),
+            )
         else:
             st.info("ECB yield curve unavailable.")
 
@@ -336,7 +352,14 @@ def _render_macro_markets_section(start_month: str, end_month: str) -> None:
                     margin=dict(l=40, r=40, t=42, b=30),
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10)),
                 )
-            show_chart(fig_p3)
+            show_chart(
+                fig_p3,
+                info=(
+                    "**Brent Crude & Dutch TTF Natural Gas**\n\n"
+                    "Tracks global oil (**Brent**, USD/bbl) alongside Europe's benchmark wholesale gas price "
+                    "(**Dutch TTF**, EUR/MWh). Toggle `Index = 100` to compare cumulative percentage moves directly."
+                ),
+            )
         else:
             st.info("Energy market data unavailable.")
 
@@ -668,7 +691,15 @@ def render_macro_section(
             legend=dict(orientation="h", yanchor="top", y=-0.08, xanchor="left", x=0),
             margin=dict(l=20, r=20, t=50, b=80),
         )
-        show_chart(fig_grid)
+        show_chart(
+            fig_grid,
+            info=(
+                "**4-Pillar Synchronized Macro Monitor**\n\n"
+                "Displays HICP Inflation (`prc_hicp_minr`), Real GDP Growth (`namq_10_gdp`), Nominal vs. Real "
+                "Wage Growth (`lc_lci_r2_q`), and Unemployment (`une_rt_m`) on aligned timelines for the focus "
+                "country so cyclical turning points can be read together."
+            ),
+        )
 
         # Monetary Policy, Yield Curve & Energy Markets strip (fault-isolated, reuses cached market loaders)
         _render_macro_markets_section(start_month=start_month, end_month=end_month)
@@ -691,7 +722,14 @@ def render_macro_section(
                 title=f"Monthly Seasonally Adjusted Unemployment Rate ({start_month} to {end_month})",
             )
             fig_u.update_layout(hovermode="x unified", height=400)
-            show_chart(fig_u)
+            show_chart(
+                fig_u,
+                info=(
+                    "**Monthly Seasonally Adjusted Unemployment Rate (%)**\n\n"
+                    "Compares harmonised monthly unemployment rates (`une_rt_m`, % of labour force) across your "
+                    "selected countries over the active date window."
+                ),
+            )
 
     # --- TAB 2: ECONOMIC RELATIONSHIPS ---
     with tab_rel:
@@ -736,7 +774,15 @@ def render_macro_section(
             fig_quad.add_vline(x=0, line_dash="dot", line_color="#666666", annotation_text="0% GDP")
             fig_quad.add_hline(y=2.0, line_dash="dash", line_color="#666666", annotation_text="2.0% ECB Target")
             fig_quad.update_layout(height=440)
-            show_chart(fig_quad)
+            show_chart(
+                fig_quad,
+                info=(
+                    "**Growth vs. Inflation Quadrant (Latest Snapshot)**\n\n"
+                    "Maps selected countries by latest Real GDP YoY growth (x-axis) and HICP YoY inflation (y-axis). "
+                    "Upper-left reflects stagflationary pressure (slow growth, high inflation); lower-right reflects "
+                    "healthy non-inflationary expansion."
+                ),
+            )
 
         st.divider()
 
@@ -780,7 +826,15 @@ def render_macro_section(
                 fig_pc.add_hline(y=2.0, line_dash="dash", line_color="#777777")
                 fig_pc.update_traces(marker=dict(size=9), selector=dict(mode="markers"))
                 fig_pc.update_layout(height=440, showlegend=False)
-                show_chart(fig_pc)
+                show_chart(
+                    fig_pc,
+                    info=(
+                        "**Empirical Phillips Curve Over Time**\n\n"
+                        "Traces the relationship between Unemployment (x-axis) and HICP Inflation (y-axis) across "
+                        "time for the focus country, illustrating shifts between flat pre-2021 curves and steep "
+                        "post-pandemic supply/demand inflation episodes."
+                    ),
+                )
                 st.caption("Points are connected chronologically across the selected time window.")
         else:
             if snap_rows:
@@ -799,7 +853,14 @@ def render_macro_section(
                     fig_pc2.update_traces(textposition="top center", marker=dict(size=12))
                     fig_pc2.add_hline(y=2.0, line_dash="dash", line_color="#777777")
                     fig_pc2.update_layout(height=440)
-                    show_chart(fig_pc2)
+                    show_chart(
+                    fig_pc2,
+                    info=(
+                        "**Cross-Country Phillips Curve (Latest Snapshot)**\n\n"
+                        "Compares latest Unemployment (x-axis) against latest HICP Inflation (y-axis) across "
+                        "selected European countries to see whether tighter labour markets coincide with higher inflation."
+                    ),
+                )
 
     # --- TAB 3: CROSS-COUNTRY MACRO SCORECARD & APIS ---
     with tab_table:

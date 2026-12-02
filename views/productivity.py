@@ -388,7 +388,15 @@ def render_productivity_section(
                     legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0),
                     margin=dict(l=10, r=10, t=45, b=95),
                 )
-                show_chart(fig_stack)
+                show_chart(
+                fig_stack,
+                info=(
+                    "**Income Shares (100% Factor-Income Decomposition)**\n\n"
+                    "Splits total income between the **Wage Share** and **Profit Share** (`namq_10_gdp` + "
+                    "`namq_10_a10_e`). Under the AMECO/EC adjusted basis, average employee compensation is imputed "
+                    "to self-employed workers so shifts in self-employment do not distort the labour share."
+                ),
+            )
 
             with col_r:
                 fig_lines = go.Figure()
@@ -444,7 +452,14 @@ def render_productivity_section(
                     legend=dict(orientation="h", yanchor="top", y=-0.18, xanchor="left", x=0),
                     margin=dict(l=10, r=10, t=45, b=95),
                 )
-                show_chart(fig_lines)
+                show_chart(
+                fig_lines,
+                info=(
+                    "**Wage Share vs. Profit Share (Adjusted vs. Unadjusted & Corporate S11)**\n\n"
+                    "Compares the self-employment-adjusted wage and profit shares against unadjusted shares "
+                    "and Eurostat's Non-Financial Corporations (`S11`) gross profit share (`nasq_10_ki`)."
+                ),
+            )
 
             emp_basis_lbl = "persons (`THS_PER`)" if emp_unit == "THS_PER" else "hours worked (`THS_HW`)"
             se_note = (
@@ -541,7 +556,14 @@ def render_productivity_section(
                     height=max(360, len(sh_snap) * 28 + 100),
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                show_chart(fig_csh)
+                show_chart(
+                fig_csh,
+                info=(
+                    "**Cross-Country Income Distribution (Sorted by Wage Share)**\n\n"
+                    "Compares wage and profit shares across selected European economies in the latest quarter "
+                    "(`namq_10_gdp` + `namq_10_a10_e`), showing structural differences in functional income distribution."
+                ),
+            )
 
         # Summary table comparing all definitions across recent quarters
         st.subheader(f"Table 1 — {focus_label} Adjusted vs. Unadjusted Income Shares Across Recent Quarters (%)")
@@ -624,7 +646,15 @@ def render_productivity_section(
                     y=100, line_dash="dot", line_color="#555555", annotation_text="2020 = 100"
                 )
             fig_pu.update_layout(hovermode="x unified", height=440)
-            show_chart(fig_pu)
+            show_chart(
+                fig_pu,
+                info=(
+                    "**Real Labour Productivity vs. Nominal Unit Labour Costs (ULC)**\n\n"
+                    "Compares quarterly Real Labour Productivity (`RLPR`) and Nominal Unit Labour Costs (`NULC`) "
+                    "from Eurostat `namq_10_lp_ulc`. When ULC rises much faster than productivity, domestic "
+                    "cost pressures build up."
+                ),
+            )
             st.caption(
                 "When Nominal Unit Labour Costs (ULC) grow faster than Real Labour Productivity, "
                 "domestic wage-cost pressures tend to feed into inflation and compress profit margins."
@@ -659,7 +689,14 @@ def render_productivity_section(
             if "PCH" in prod_unit:
                 fig_cp.add_hline(y=0, line_dash="dot", line_color="#555555")
             fig_cp.update_layout(hovermode="x unified", height=430)
-            show_chart(fig_cp)
+            show_chart(
+                fig_cp,
+                info=(
+                    "**Cross-Country Productivity / ULC Time Series**\n\n"
+                    "Tracks the selected productivity or unit labour cost indicator (`namq_10_lp_ulc`, per person "
+                    "or per hour worked) across your chosen countries over time."
+                ),
+            )
 
         st.divider()
 
@@ -805,7 +842,14 @@ def render_productivity_section(
                     height=max(360, len(rk_df) * 28 + 90),
                     margin=dict(l=10, r=40, t=50, b=30),
                 )
-                show_chart(fig_rk)
+                show_chart(
+                fig_rk,
+                info=(
+                    "**Cross-Country Productivity, ULC & Income-Share Ranking**\n\n"
+                    "Ranks selected European economies on the chosen labour productivity, unit labour cost, "
+                    "or wage/profit share indicator for the reference quarter."
+                ),
+            )
 
         st.divider()
 
@@ -857,7 +901,15 @@ def render_productivity_section(
                     y=2.0, line_dash="dash", line_color="#666666", annotation_text="2.0% ULC benchmark"
                 )
                 fig_quad.update_layout(height=430)
-                show_chart(fig_quad)
+                show_chart(
+                fig_quad,
+                info=(
+                    "**Competitiveness Quadrant (Productivity vs. ULC Growth)**\n\n"
+                    "Plots Real Labour Productivity growth (x-axis) against Nominal ULC growth (y-axis) "
+                    "(`namq_10_lp_ulc`). Lower-right represents rising productivity with contained costs "
+                    "(competitiveness gain); upper-left signals rising unit costs with weak productivity."
+                ),
+            )
 
         st.divider()
 
@@ -879,7 +931,14 @@ def render_productivity_section(
                 height=max(360, len(hp) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            show_chart(fig_h)
+            show_chart(
+                fig_h,
+                info=(
+                    "**Country × Quarter Productivity / ULC Heatmap**\n\n"
+                    "Visualizes quarterly labour productivity or ULC dynamics (`namq_10_lp_ulc`) across "
+                    "countries and quarters to highlight broad European cycles and outliers."
+                ),
+            )
 
     # =======================================================================
     # TAB 4: RAW DATA & API EXPLORER

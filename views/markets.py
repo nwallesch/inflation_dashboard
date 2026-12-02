@@ -470,7 +470,15 @@ def render_markets_section() -> None:
         fig_1a.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
         _apply_plotly_theme(fig_1a, "10-Year Sovereign Yield Spreads vs. German Bund", "Spread (bps)")
         if fig_1a.data:
-            show_chart(fig_1a)
+            show_chart(
+                fig_1a,
+                info=(
+                    "**10-Year Sovereign Yield Spreads vs. German Bund (bps)**\n\n"
+                    "Measures sovereign credit/fragmentation risk (`(yield_i − yield_DE) × 100`). Wider positive "
+                    "spreads (e.g. BTP–Bund, OAT–Bund) indicate higher perceived fiscal or political risk; "
+                    "US–Bund reflects transatlantic monetary-policy and growth differentials."
+                ),
+            )
             st.caption(
                 "Euro Area spreads use Eurostat 10Y EMU convergence yields (`irt_lt_mcby_m`, monthly). "
                 "US–Bund spread uses daily FRED `DGS10` minus Bundesbank `BBSSY` 10Y German Bund."
@@ -522,7 +530,14 @@ def render_markets_section() -> None:
         fig_1b.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
         _apply_plotly_theme(fig_1b, "10-Year Nominal Sovereign Bond Yield Levels", "Yield (% p.a.)")
         if fig_1b.data:
-            show_chart(fig_1b)
+            show_chart(
+                fig_1b,
+                info=(
+                    "**10-Year Nominal Sovereign Bond Yield Levels (% p.a.)**\n\n"
+                    "Shows outright 10-year government borrowing costs for Germany (daily Bundesbank `BBSSY`), "
+                    "the United States (daily FRED `DGS10`), and Euro Area peers (Eurostat `irt_lt_mcby_m`)."
+                ),
+            )
 
     # =======================================================================
     # SUB-TAB 2: Yield Curves & EUR Swap Curve
@@ -612,7 +627,15 @@ def render_markets_section() -> None:
         )
         _apply_plotly_theme(fig_2a, "Term Structure Snapshot (3M to 30Y)", "Yield / Swap Rate (% p.a.)", height=460)
         if fig_2a.data:
-            show_chart(fig_2a)
+            show_chart(
+                fig_2a,
+                info=(
+                    "**Term Structure Snapshot (3M to 30Y)**\n\n"
+                    "Plots yield curves across maturities for ECB Euro Area AAA (`G_N_A`), ECB All-Issuer (`G_N_C`), "
+                    "US Treasuries (`FRED DGS*`), and the monthly EOM Bundesbank Zero-Coupon EUR Swap Curve (`BBSDI`). "
+                    "Dashed lines overlay the chosen historical comparison date."
+                ),
+            )
         else:
             st.info("Yield curve data is unavailable for the selected period.")
 
@@ -661,7 +684,14 @@ def render_markets_section() -> None:
         fig_2b.add_hline(y=0, line_dash="dash", line_color=EUROSTAT_RED, line_width=1.4, annotation_text="Inversion (0 bps)")
         _apply_plotly_theme(fig_2b, "Yield Curve Slopes: US 2s10s vs. Euro Area AAA 2s10s", "Slope (bps)")
         if fig_2b.data:
-            show_chart(fig_2b)
+            show_chart(
+                fig_2b,
+                info=(
+                    "**Yield Curve Slopes: US 2s10s vs. Euro Area AAA 2s10s (bps)**\n\n"
+                    "Computes `(10Y − 2Y) × 100` in basis points. Values below the red `0 bps` line indicate "
+                    "yield-curve inversion, historically a key market signal of tight policy and recession risk."
+                ),
+            )
 
     # =======================================================================
     # SUB-TAB 3: Money Markets & Central Bank Policy Rates
@@ -719,7 +749,15 @@ def render_markets_section() -> None:
         fig_3a.add_hline(y=0, line_dash="dot", line_color="#94A3B8", line_width=1)
         _apply_plotly_theme(fig_3a, "Euro Area Policy & Money Market Rates (€STR, DFR & Euribor)", "Rate (% p.a.)")
         if fig_3a.data:
-            show_chart(fig_3a)
+            show_chart(
+                fig_3a,
+                info=(
+                    "**Euro Area Policy & Money Market Rates (% p.a.)**\n\n"
+                    "Compares the ECB Deposit Facility Rate (`DFR`, step line) and overnight **€STR** against "
+                    "daily **Euribor** (`1M`, `3M`, `6M`, `12M` from Bundesbank `BBIG1`). Longer Euribor tenors "
+                    "above DFR/€STR price in expected hikes or bank funding premia; below DFR prices in rate cuts."
+                ),
+            )
 
         # Chart 3B: Transatlantic Policy & Money Market Comparison + Spread Panel
         fig_3b = make_subplots(
@@ -862,7 +900,15 @@ def render_markets_section() -> None:
             legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0),
         )
         if fig_3b.data:
-            show_chart(fig_3b)
+            show_chart(
+                fig_3b,
+                info=(
+                    "**Transatlantic Policy Corridors & Money Market Spreads**\n\n"
+                    "Top panel compares ECB `DFR`/`€STR` with the Fed Funds Target Range (`DFEDTARL`–`DFEDTARU`) "
+                    "and `SOFR`. Bottom panel tracks `Euribor 3M − €STR` (bank term/credit spread) and `SOFR − €STR` "
+                    "(transatlantic short-rate differential) in basis points."
+                ),
+            )
 
     # =======================================================================
     # SUB-TAB 4: Commodities (Energy & Macro Benchmarks)
@@ -935,7 +981,14 @@ def render_markets_section() -> None:
                         )
                 fig_4a.add_hline(y=100, line_dash="dot", line_color="#94A3B8", line_width=1)
                 _apply_plotly_theme(fig_4a, "European & Global Energy Benchmarks (Indexed = 100)", "Index (Start = 100)")
-                show_chart(fig_4a)
+                show_chart(
+                    fig_4a,
+                    info=(
+                        "**European & Global Energy Benchmarks (Indexed = 100)**\n\n"
+                        "Rebases Dutch TTF natural gas, Brent crude, WTI crude, and US Henry Hub gas to `100` "
+                        "at the start of your date window so relative price surges can be compared on one scale."
+                    ),
+                )
             else:
                 fig_4a = make_subplots(
                     rows=2,
@@ -998,7 +1051,15 @@ def render_markets_section() -> None:
                     margin=dict(l=55, r=55, t=60, b=40),
                     legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0),
                 )
-                show_chart(fig_4a)
+                show_chart(
+                    fig_4a,
+                    info=(
+                        "**European & Global Energy Benchmarks (Native Units)**\n\n"
+                        "Top panel plots **Dutch TTF Natural Gas** (`EUR/MWh`, Europe's key wholesale gas benchmark); "
+                        "bottom panel plots **Brent** and **WTI** crude (`USD/bbl`, left axis) alongside **US Henry Hub** "
+                        "gas (`USD/MMBtu`, right axis)."
+                    ),
+                )
         else:
             st.info("Energy commodity data is currently unavailable.")
 
@@ -1023,7 +1084,14 @@ def render_markets_section() -> None:
                             )
                     fig_4b.add_hline(y=100, line_dash="dot", line_color="#94A3B8", line_width=1)
                     _apply_plotly_theme(fig_4b, "Metals & Agriculture Benchmarks (Indexed = 100)", "Index (Start = 100)")
-                    show_chart(fig_4b)
+                    show_chart(
+                        fig_4b,
+                        info=(
+                            "**Metals & Agriculture Benchmarks (Indexed = 100)**\n\n"
+                            "Rebases Copper (`HG=F`, industrial-cycle proxy), Gold (`GC=F`, safe-haven/real-rate hedge), "
+                            "and Wheat (`ZW=F`, food-inflation input) to `100` at the window start."
+                        ),
+                    )
                 else:
                     fig_4b = make_subplots(
                         rows=1,
@@ -1053,7 +1121,14 @@ def render_markets_section() -> None:
                         height=340,
                         margin=dict(l=45, r=20, t=55, b=35),
                     )
-                    show_chart(fig_4b)
+                    show_chart(
+                        fig_4b,
+                        info=(
+                            "**Metals & Agriculture Benchmarks (Native Units)**\n\n"
+                            "Displays continuous futures (`yfinance`) for **Copper** (`USD/lb`, global manufacturing barometer), "
+                            "**Gold** (`USD/oz`, safe-haven & inflation hedge), and **Wheat** (`USc/bu`, food-price benchmark)."
+                        ),
+                    )
         else:
             st.info("Metals & agriculture futures (`yfinance`) are currently unavailable.")
 

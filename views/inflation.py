@@ -242,7 +242,15 @@ def render_inflation_section(
                 height=340,
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            show_chart(fig_bar)
+            show_chart(
+                fig_bar,
+                info=(
+                    "**HICP Main Components (Annual Rate, %)**\n\n"
+                    "Compares the latest 12-month HICP inflation rate across headline (`TOTAL`) and major "
+                    "COICOP 2018 categories (Services, Food, Energy, Non-energy industrial goods) from "
+                    "Eurostat `prc_hicp_minr`. Bars above 2% sit above the ECB's medium-term target."
+                ),
+            )
 
         st.subheader(f"Table 1 — {focus_label} annual inflation and its components (%)")
         comp_table_order = list(FLASH_TABLE_COMPONENTS.keys())
@@ -348,7 +356,15 @@ def render_inflation_section(
                     annotation_position="top right",
                 )
             fig_countries.update_layout(hovermode="x unified", height=440)
-            show_chart(fig_countries)
+            show_chart(
+                fig_countries,
+                info=(
+                    "**Inflation Across Countries**\n\n"
+                    "Tracks the selected HICP component and unit (annual rate, monthly rate, 12-month moving "
+                    "average, or price index) across your chosen countries over time (`prc_hicp_minr`), "
+                    "highlighting divergence between Euro Area members."
+                ),
+            )
         else:
             st.info("No time-series data available for the selected countries and metric.")
 
@@ -394,7 +410,15 @@ def render_inflation_section(
                     annotation_position="top right",
                 )
             fig_comps.update_layout(hovermode="x unified", height=440)
-            show_chart(fig_comps)
+            show_chart(
+                fig_comps,
+                info=(
+                    "**Inflation Components Over Time**\n\n"
+                    "Plots headline, core (excluding energy & food), services, food, and energy inflation "
+                    "for the focus country (`prc_hicp_minr`). Comparing core and services against headline "
+                    "shows whether price pressures are broad-based or energy-driven."
+                ),
+            )
         else:
             st.info("Select at least one component with available data.")
 
@@ -460,7 +484,15 @@ def render_inflation_section(
                     height=440,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                show_chart(fig_contrib)
+                show_chart(
+                fig_contrib,
+                info=(
+                    "**Weighted Percentage-Point Contributions to HICP Inflation**\n\n"
+                    "Decomposes headline annual inflation into weighted percentage-point contributions using "
+                    "annual COICOP item weights (`prc_hicp_iw`, in ‰). Stacked bars sum approximately to the "
+                    "overlaid headline inflation line."
+                ),
+            )
                 st.caption(
                     "Contributions are approximated as `(annual_weight / 1000) × annual_rate` "
                     "from `prc_hicp_iw` and `prc_hicp_minr`."
@@ -533,7 +565,14 @@ def render_inflation_section(
                 height=max(360, len(rank_df) * 28 + 90),
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            show_chart(fig_rank)
+            show_chart(
+                fig_rank,
+                info=(
+                    "**Cross-Country Inflation Ranking**\n\n"
+                    "Ranks all selected countries for the chosen HICP component and reference month "
+                    "(`prc_hicp_minr`), making it easy to spot the highest- and lowest-inflation economies."
+                ),
+            )
 
         st.divider()
 
@@ -573,7 +612,15 @@ def render_inflation_section(
                     x=2.0, line_dash="dash", line_color="#555555", annotation_text="2.0% YoY"
                 )
                 fig_scat.update_layout(height=420)
-                show_chart(fig_scat)
+                show_chart(
+                fig_scat,
+                info=(
+                    "**Inflation Momentum (Annual vs. Monthly Rate)**\n\n"
+                    "Plots 12-month inflation (x-axis) against the latest 1-month change (y-axis) across "
+                    "countries. Countries in the upper-right have both elevated and still-accelerating inflation; "
+                    "lower-right signals disinflationary cooling."
+                ),
+            )
 
         st.divider()
 
@@ -599,7 +646,15 @@ def render_inflation_section(
                 height=max(360, len(heat_piv) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            show_chart(fig_heat)
+            show_chart(
+                fig_heat,
+                info=(
+                    "**Country × Month Inflation Heatmap**\n\n"
+                    "Visualizes the intensity and timing of inflation waves across countries and months "
+                    "(`prc_hicp_minr`). Warmer colors indicate higher inflation rates, revealing synchronized "
+                    "shocks and regional lags at a glance."
+                ),
+            )
 
     # --- TAB 4: RAW DATA & API EXPLORER ---
     with tab_data:

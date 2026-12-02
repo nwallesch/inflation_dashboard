@@ -325,7 +325,15 @@ def render_wages_productivity_section(
             margin=dict(l=50, r=20, t=45, b=35),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         )
-        show_chart(fig1)
+        show_chart(
+            fig1,
+            info=(
+                "**Real Wages vs. Labour Productivity (Rebased = 100)**\n\n"
+                "Compares **Consumer Real Wages** (HICP-deflated purchasing power), **Producer Real Wages** "
+                "(GDP-deflated firm labour cost), and **Real Labour Productivity** (`namq_10_lp_ulc`). "
+                "The shaded wedge between Consumer and Producer real wages captures terms-of-trade / import-price shocks."
+            ),
+        )
         st.caption(
             f"Active HICP adjustment: **{hicp_method_label}**. "
             "Shaded band between Consumer Real Wage (HICP) and Producer Real Wage (GDP Deflator) isolates "
@@ -436,7 +444,15 @@ def render_wages_productivity_section(
                 margin=dict(l=55, r=20, t=45, b=35),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
-            show_chart(fig1b)
+            show_chart(
+                fig1b,
+                info=(
+                    "**Cumulative Real-Wage Gains / Losses vs. Productivity (% of 1 Annual Wage)**\n\n"
+                    "Accumulates quarterly real-wage gaps relative to productivity since the chosen start quarter "
+                    "(divided by 4 to express in % of one annual base-period wage). Splits the total purchasing-power "
+                    "transfer into **Domestic Distribution** (labour vs. capital) and **Terms-of-Trade** (import prices)."
+                ),
+            )
             st.caption(
                 f"Accumulated from `{cum_start_q}` (= 0.0%). Positive values indicate cumulative real-wage gains "
                 "above labour productivity; negative values indicate cumulative purchasing-power losses that are "
@@ -505,7 +521,15 @@ def render_wages_productivity_section(
                 margin=dict(l=50, r=20, t=45, b=35),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
-            show_chart(fig2)
+            show_chart(
+                fig2,
+                info=(
+                    "**Unit Labour Cost (ULC) Growth Decomposition (YoY %)**\n\n"
+                    "Breaks down Nominal ULC growth (`namq_10_lp_ulc`) into **Nominal Compensation Growth (+)** "
+                    "and **Productivity Contribution (inverted, −)**. Higher productivity pulls ULC down; sustained "
+                    "ULC growth above the 2.0% dashed line signals domestic inflationary pressure."
+                ),
+            )
             max_resid = float(d_df["ulc_log_resid" if use_log_ulc else "ulc_decomp_resid"].abs().max())
             st.caption(
                 f"Decomposition mode: **{ulc_mode}** (max identity residual = `{max_resid:.4f}` pp). "
@@ -593,7 +617,15 @@ def render_wages_productivity_section(
             margin=dict(l=50, r=20, t=45, b=35),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         )
-        show_chart(fig3)
+        show_chart(
+            fig3,
+            info=(
+                "**Negotiated vs. Realized Wage Growth (YoY %)**\n\n"
+                "Compares realized Eurostat LCI Wages & Salaries (`D11`) and Non-Wage Costs (`D12`) against "
+                "the ECB's Indicator of Negotiated Wage Rates (`STS/INWR`, Euro Area). When realized wages "
+                "outpace negotiated rates, positive **wage drift** reflects tight labour markets or bonuses."
+            ),
+        )
         if res_inw.status != "OK":
             st.caption(
                 f"ECB Negotiated Wages (`STS/INWR`) is published for the Euro Area aggregate only "
@@ -651,7 +683,15 @@ def render_wages_productivity_section(
                 margin=dict(l=50, r=20, t=45, b=35),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
-            show_chart(fig4)
+            show_chart(
+                fig4,
+                info=(
+                    "**Sectoral Labour Cost Dynamics (Total Labour Cost, YoY %)**\n\n"
+                    "Tracks calendar-adjusted total labour cost growth (`lc_lci_r2_q`, `D1_D4_MD5`) across "
+                    "Industry (`B-E`), Construction (`F`), Market Services (`G-N`), and Public/Non-Market "
+                    "Services (`O-S`) to show where cost pressures are concentrated."
+                ),
+            )
         else:
             st.info("No sectoral LCI series available for the selected window.")
     else:

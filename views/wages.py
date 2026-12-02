@@ -296,7 +296,15 @@ def render_wages_section(
                 height=370,
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            show_chart(fig_sec)
+            show_chart(
+                fig_sec,
+                info=(
+                    "**Labour Cost Growth by Economic Sector (YoY %)**\n\n"
+                    "Shows calendar-adjusted year-on-year growth in the selected Labour Cost Index component "
+                    "(`lc_lci_r2_q`) across NACE Rev. 2 sectors for the latest quarter, highlighting which "
+                    "industries are driving wage pressures."
+                ),
+            )
 
         st.subheader(f"Table 1 — {focus_label} Labour Cost Components (YoY %, QoQ %) — {WAGE_SECTORS[wage_sector]}")
         t1_sub = wages_all[
@@ -420,7 +428,15 @@ def render_wages_section(
                 height=440,
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
-            show_chart(fig_rw)
+            show_chart(
+                fig_rw,
+                info=(
+                    "**Nominal vs. Estimated Real Wage Growth (YoY %)**\n\n"
+                    "Compares quarterly nominal wage growth (`lc_lci_r2_q`) against quarterly-averaged HICP "
+                    "inflation (`prc_hicp_minr`). The difference estimates real purchasing-power gains (positive) "
+                    "or losses (negative) for workers."
+                ),
+            )
             st.caption(
                 "Green bars indicate wages outpacing inflation (purchasing power gains); "
                 "red bars indicate inflation outpacing nominal wages."
@@ -450,7 +466,14 @@ def render_wages_section(
                 title=f"{WAGE_COMPONENTS[wage_component]} ({WAGE_SECTORS[wage_sector]}) — {since_q} to {until_q}",
             )
             fig_ct.update_layout(hovermode="x unified", height=430)
-            show_chart(fig_ct)
+            show_chart(
+                fig_ct,
+                info=(
+                    "**Wage & Labour Cost Trends Across Countries**\n\n"
+                    "Tracks quarterly labour cost growth or index levels (`lc_lci_r2_q`) for the selected "
+                    "sector across countries, allowing direct comparison of nominal wage dynamics."
+                ),
+            )
 
         st.divider()
 
@@ -472,7 +495,15 @@ def render_wages_section(
                 title=f"{focus_label}: Wage Growth Across Economic Sectors",
             )
             fig_st.update_layout(hovermode="x unified", height=430)
-            show_chart(fig_st)
+            show_chart(
+                fig_st,
+                info=(
+                    "**Wage Growth Across Economic Sectors Over Time**\n\n"
+                    "Compares quarterly wage growth across Industry (`B-E`), Construction (`F`), Market "
+                    "Services (`G-N`), and Public/Non-Market Services (`O-S`) within the focus country "
+                    "(`lc_lci_r2_q`)."
+                ),
+            )
 
     # --- TAB 3: COUNTRY RANKING & HEATMAP ---
     with tab_ranking:
@@ -536,7 +567,14 @@ def render_wages_section(
                     height=max(360, len(rdf) * 28 + 90),
                     margin=dict(l=10, r=40, t=50, b=30),
                 )
-                show_chart(fig_rk)
+                show_chart(
+                    fig_rk,
+                    info=(
+                        "**Estimated Real Wage Growth Ranking (YoY %)**\n\n"
+                        "Ranks countries by nominal wage growth (`lc_lci_r2_q`) minus quarterly HICP inflation "
+                        "(`prc_hicp_minr`) in the selected quarter. Positive values indicate real purchasing-power gains."
+                    ),
+                )
             else:
                 st.info("No real wage observations for that quarter.")
         else:
@@ -571,7 +609,14 @@ def render_wages_section(
                     height=max(360, len(rdf) * 28 + 90),
                     margin=dict(l=10, r=40, t=50, b=30),
                 )
-                show_chart(fig_rk)
+                show_chart(
+                    fig_rk,
+                    info=(
+                        "**Cross-Country Wage & Labour Cost Ranking**\n\n"
+                        "Ranks selected countries by the chosen Labour Cost Index metric (`lc_lci_r2_q`) in the "
+                        "reference quarter, highlighting cross-country dispersion in nominal labour cost growth."
+                    ),
+                )
 
         st.divider()
 
@@ -598,7 +643,14 @@ def render_wages_section(
                 height=max(360, len(hp) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            show_chart(fig_h)
+            show_chart(
+                fig_h,
+                info=(
+                    "**Country × Quarter Labour Cost Heatmap**\n\n"
+                    "Displays quarterly labour cost growth (`lc_lci_r2_q`) across countries over time. "
+                    "Warmer cells highlight periods of rapid wage acceleration across Europe."
+                ),
+            )
 
     # --- TAB 4: RAW DATA & API EXPLORER ---
     with tab_data:

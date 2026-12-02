@@ -289,8 +289,25 @@ def is_dark_mode() -> bool:
     return bool(st.session_state.get("dark_mode", False))
 
 
-def show_chart(fig) -> None:
-    """Render a Plotly figure with automatic Light/Dark theme adaptation."""
+def show_chart(fig, info: str | None = None) -> None:
+    """Render a Plotly figure with automatic Light/Dark theme adaptation and optional ``ⓘ`` explainer.
+
+    When ``info`` is provided, displays a compact ``ⓘ`` icon above the chart:
+    hovering shows a short tooltip preview and clicking opens the full formatted explainer.
+    """
+    if info:
+        # Strip basic markdown markers for the native hover tooltip preview
+        preview = (
+            info.replace("**", "")
+            .replace("`", "")
+            .replace("\n", " ")
+            .strip()
+        )
+        if len(preview) > 220:
+            preview = preview[:217].rstrip() + "..."
+        with st.popover("ⓘ", help=preview):
+            st.markdown(info)
+
     if not is_dark_mode():
         st.plotly_chart(fig, width="stretch")
         return

@@ -466,7 +466,15 @@ def render_markups_section(focus_geo: str) -> None:
             legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
             margin=dict(l=10, r=20, t=60, b=30),
         )
-        show_chart(fig1)
+        show_chart(
+            fig1,
+            info=(
+                "**Corporate (S11) vs. Economy-Wide Kaleckian Markup Trend**\n\n"
+                "Plots the gross Kaleckian markup `m = B2G / (D1 + P2)` (gross operating surplus divided by "
+                "labour plus intermediate input costs) for pure Non-Financial Corporations (`nasa_10_nf_tr`, `S11`) "
+                "alongside Total Economy, ex-Real Estate (`L68`), and Market Economy benchmarks (`nama_10_a64`)."
+            ),
+        )
 
         st.divider()
 
@@ -606,7 +614,15 @@ def render_markups_section(focus_geo: str) -> None:
                 legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="left", x=0),
                 margin=dict(l=10, r=20, t=65, b=30),
             )
-            show_chart(fig2)
+            show_chart(
+            fig2,
+            info=(
+                "**Greedflation vs. Cost-Ratio Pass-Through Counterfactual (Corporate S11)**\n\n"
+                "Compares the actual corporate profit share `h = B2G / (D1 + B2G)` against the **constant-markup "
+                "counterfactual** holding `m` fixed at its baseline. Shaded gaps above the counterfactual reflect "
+                "pure markup expansion (`Δh_markup > 0`); gaps below reflect markup compression."
+            ),
+        )
             st.caption(
                 "**Coral shading** = pure markup expansion (`h_actual > h_const_m`, `Δh_markup > 0`). "
                 "**Teal shading** = pure markup compression (`h_actual < h_const_m`, `Δh_markup < 0`). "
@@ -786,7 +802,15 @@ def render_markups_section(focus_geo: str) -> None:
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 margin=dict(l=16, r=60, t=55, b=35),
             )
-            show_chart(fig3)
+            show_chart(
+            fig3,
+            info=(
+                "**Sectoral Markup Shifts (NACE A*64)**\n\n"
+                "Ranks individual NACE A*64 industries (`nama_10_a64` + `nama_10_a64_e`) by either raw markup "
+                "change (`Δm` in pp) or cost-weighted aggregate contribution between the selected baseline and "
+                "end year, identifying which upstream or distribution sectors drove pricing power."
+            ),
+        )
 
             c3_notes = []
             if apply_cap:

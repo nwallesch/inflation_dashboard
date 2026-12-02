@@ -302,7 +302,15 @@ def render_gdp_section(
                 height=360,
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            show_chart(fig_bar)
+            show_chart(
+                fig_bar,
+                info=(
+                    "**GDP & Expenditure Components Snapshot (Latest Quarter)**\n\n"
+                    "Compares the latest seasonally and calendar-adjusted (`SCA`) growth rate of Real GDP (`B1GQ`) "
+                    "and its main expenditure components (Households, Government, Investment, Exports, Imports) "
+                    "from Eurostat `namq_10_gdp`."
+                ),
+            )
 
         st.subheader(f"Table 1 — {focus_label} Real GDP and Expenditure Components (YoY %, QoQ %)")
         focus_items_df = gdp_all[gdp_all["geo"] == focus_geo]
@@ -460,7 +468,15 @@ def render_gdp_section(
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 margin=dict(l=10, r=20, t=55, b=30),
             )
-            show_chart(fig_c)
+            show_chart(
+                fig_c,
+                info=(
+                    "**Contributions to Real GDP Growth (Percentage Points)**\n\n"
+                    "Decomposes Real GDP growth (`B1GQ`, dark line) into stacked percentage-point contributions from "
+                    "Household Consumption, Government Consumption, Investment (GFCF), Inventories, and Net Exports "
+                    "(`namq_10_gdp`). Positive bars add to growth; negative bars subtract from it."
+                ),
+            )
             st.caption(
                 f"Source for {focus_label}: **{src_lbl}**. "
                 "When Eurostat omits pre-computed `CON_PPCH_*` (e.g. Germany, Netherlands), contributions are computed from lagged nominal GDP shares × real component growth (`P52_P53` absorbs inventories & chain-linking residual)."
@@ -532,7 +548,14 @@ def render_gdp_section(
                         height=max(380, len(gdp_order) * 28 + 110),
                         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     )
-                    show_chart(fig_cc)
+                    show_chart(
+                fig_cc,
+                info=(
+                    "**Cross-Country GDP Growth Contributions (Latest Quarter)**\n\n"
+                    "Compares how each expenditure component contributed to Real GDP growth across selected "
+                    "European economies in the latest quarter, showing whether growth is domestic-demand or trade-led."
+                ),
+            )
 
             # Contributions summary table for focus_geo
             st.subheader(f"Table — {focus_label} Growth Contributions Over Recent Quarters ({contrib_basis}, pp)")
@@ -665,7 +688,15 @@ def render_gdp_section(
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     margin=dict(l=10, r=20, t=60, b=30),
                 )
-                show_chart(fig_sb)
+                show_chart(
+                fig_sb,
+                info=(
+                    "**Wynne Godley Sectoral Financial Balances (% of GDP)**\n\n"
+                    "Shows annual net lending (+) / net borrowing (−) by institutional sector (`nasa_10_nf_tr`, `B9`). "
+                    "By accounting identity, **Private + General Government + Rest of World = 0% of GDP**: a government "
+                    "deficit or current-account surplus corresponds to a private-sector financial surplus."
+                ),
+            )
 
                 st.divider()
 
@@ -708,7 +739,15 @@ def render_gdp_section(
                         height=max(380, len(sb_snap) * 28 + 110),
                         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     )
-                    show_chart(fig_sbc)
+                    show_chart(
+                fig_sbc,
+                info=(
+                    "**Cross-Country Sectoral Financial Balances (% of GDP)**\n\n"
+                    "Compares Private, General Government, and Rest-of-World net lending/borrowing across countries "
+                    "for the selected year (`nasa_10_nf_tr`), sorted by external balance to highlight export-surplus "
+                    "versus domestic-demand-driven economies."
+                ),
+            )
 
                 # Focus country sectoral balances table + CSV
                 st.subheader(f"Table — {focus_label} Sectoral Balances (% of GDP)")
@@ -844,7 +883,15 @@ def render_gdp_section(
                     height=410,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                 )
-                show_chart(fig_fb)
+                show_chart(
+                fig_fb,
+                info=(
+                    "**Headline vs. Primary Fiscal Balance (% of GDP)**\n\n"
+                    "Plots General Government (`S13`) headline fiscal balance (`B9`), primary balance (`B9 + D41PAY`, "
+                    "excluding interest payments), and interest expenditure (`gov_10a_main`). The −3% dashed line "
+                    "marks the EU Maastricht deficit reference threshold."
+                ),
+            )
 
                 # Chart 2: Dual Panel — Revenue vs Expenditure & Maastricht Public Debt
                 fig_f2 = make_subplots(
@@ -905,7 +952,15 @@ def render_gdp_section(
                     legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="left", x=0),
                     margin=dict(l=10, r=20, t=45, b=70),
                 )
-                show_chart(fig_f2)
+                show_chart(
+                fig_f2,
+                info=(
+                    "**Government Revenue, Expenditure & Maastricht Gross Debt (% of GDP)**\n\n"
+                    "Left/top shows General Government total revenue (`TR`), expenditure (`TE`), and public investment "
+                    "(`P51G`, `gov_10a_main`); right/bottom tracks Maastricht Gross Debt (`GD`, `gov_10dd_edpt1`) "
+                    "against the 60% EU reference value."
+                ),
+            )
 
                 st.divider()
 
@@ -956,7 +1011,14 @@ def render_gdp_section(
                         annotation_text="60% Debt",
                     )
                     fig_fq.update_layout(height=440)
-                    show_chart(fig_fq)
+                    show_chart(
+                fig_fq,
+                info=(
+                    "**Fiscal Position Quadrant: Fiscal Balance vs. Public Debt (% of GDP)**\n\n"
+                    "Maps countries by Maastricht Gross Debt (x-axis) and Headline Fiscal Balance (y-axis). "
+                    "Dashed reference lines mark the EU's 60% debt and −3% deficit benchmarks."
+                ),
+            )
 
                 # Cross-country fiscal summary table + CSV
                 st.subheader(f"Table — Cross-Country Fiscal Summary ({sel_f_yr}, % of GDP)")
@@ -1023,7 +1085,14 @@ def render_gdp_section(
             if gdp_unit in ("CLV_PCH_SM", "CLV_PCH_PRE", "PD_PCH_SM_EUR"):
                 fig_ts.add_hline(y=0, line_dash="dot", line_color="#555555")
             fig_ts.update_layout(hovermode="x unified", height=440)
-            show_chart(fig_ts)
+            show_chart(
+                fig_ts,
+                info=(
+                    "**GDP & Expenditure Component Time Series**\n\n"
+                    "Tracks the selected national accounts aggregate and growth basis (YoY %, QoQ %, or index) "
+                    "across your chosen countries over time (`namq_10_gdp`, seasonally & calendar adjusted)."
+                ),
+            )
         else:
             st.info("No GDP time-series data available for the selected countries and metric.")
 
@@ -1084,7 +1153,14 @@ def render_gdp_section(
                 height=max(360, len(rank_df) * 28 + 90),
                 margin=dict(l=10, r=40, t=50, b=30),
             )
-            show_chart(fig_rank)
+            show_chart(
+                fig_rank,
+                info=(
+                    "**Cross-Country Real GDP Growth Ranking**\n\n"
+                    "Ranks selected European economies by quarterly Real GDP growth (`namq_10_gdp`) for the chosen "
+                    "quarter and unit (YoY % or QoQ %)."
+                ),
+            )
 
         st.divider()
 
@@ -1122,7 +1198,15 @@ def render_gdp_section(
                 fig_sc.add_hline(y=0, line_dash="dot", line_color="#777777")
                 fig_sc.add_vline(x=0, line_dash="dot", line_color="#777777")
                 fig_sc.update_layout(height=420)
-                show_chart(fig_sc)
+                show_chart(
+                fig_sc,
+                info=(
+                    "**GDP Growth Momentum (YoY vs. QoQ %)**\n\n"
+                    "Plots annual Real GDP growth (x-axis) against quarter-on-quarter growth (y-axis). "
+                    "Upper-right indicates solid ongoing expansion; lower-right warns of a recent slowdown; "
+                    "lower-left signals contraction."
+                ),
+            )
 
         st.divider()
 
@@ -1149,7 +1233,14 @@ def render_gdp_section(
                 height=max(360, len(hp) * 24 + 100),
                 margin=dict(l=10, r=20, t=30, b=30),
             )
-            show_chart(fig_h)
+            show_chart(
+                fig_h,
+                info=(
+                    "**Country × Quarter Real GDP Heatmap**\n\n"
+                    "Displays quarterly Real GDP growth (`namq_10_gdp`) across countries and time. Green cells "
+                    "mark expansions and red cells highlight contractions (such as the 2020 COVID shock)."
+                ),
+            )
 
     # =========================================================================
     # TAB 7: RAW DATA & API EXPLORER
