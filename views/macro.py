@@ -231,9 +231,9 @@ def render_macro_section(
 
     tab_panel, tab_rel, tab_table = st.tabs(
         [
-            "📊 4-Pillar Macro Monitor",
-            "⚖️ Economic Relationships (Growth vs. Inflation & Phillips Curve)",
-            "📋 Cross-Country Macro Scorecard & APIs",
+            "4-Pillar Macro Monitor",
+            "Economic Relationships (Growth vs. Inflation & Phillips Curve)",
+            "Cross-Country Macro Scorecard & APIs",
         ]
     )
 

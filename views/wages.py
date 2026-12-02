@@ -199,10 +199,10 @@ def render_wages_section(
 
     tab_overview, tab_trends, tab_ranking, tab_data = st.tabs(
         [
-            "📋 Wages Release View",
-            "📈 Nominal vs. Real Wages & Trends",
-            "🌍 Country Ranking & Heatmap",
-            "🔍 Raw Data & API Explorer",
+            "Wages Release View",
+            "Nominal vs. Real Wages & Trends",
+            "Country Ranking & Heatmap",
+            "Raw Data & API Explorer",
         ]
     )
 

@@ -329,10 +329,10 @@ def render_productivity_section(
 
     tab_shares, tab_prod, tab_rank, tab_data = st.tabs(
         [
-            "⚖️ Profit & Wage Share",
-            "⚙️ Labour Productivity & ULC",
-            "🌍 Country Ranking & Competitiveness",
-            "🔍 Raw Data & API Explorer",
+            "Profit & Wage Share",
+            "Labour Productivity & ULC",
+            "Country Ranking & Competitiveness",
+            "Raw Data & API Explorer",
         ]
     )
 

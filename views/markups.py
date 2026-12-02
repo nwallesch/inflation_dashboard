@@ -377,8 +377,8 @@ def render_markups_section(focus_geo: str) -> None:
 
     tab_charts, tab_explainer = st.tabs(
         [
-            "📊 Empirical Charts & Data Audit",
-            "📖 Theory, Data & Calculations Explainer",
+            "Empirical Charts & Data Audit",
+            "Theory, Data & Calculations Explainer",
         ]
     )
 
@@ -811,7 +811,7 @@ def render_markups_section(focus_geo: str) -> None:
         # -----------------------------------------------------------------------
         # COLLAPSIBLE METHODOLOGY & DATA QUALITY AUDIT DRAWER
         # -----------------------------------------------------------------------
-        with st.expander("🔍 Methodology & Data Quality Audit", expanded=False):
+        with st.expander("Methodology & Data Quality Audit", expanded=False):
             st.markdown(
                 """
                 **Kaleckian Markup Framework:**

@@ -166,10 +166,10 @@ def render_inflation_section(
 
     tab_overview, tab_trends, tab_ranking, tab_data = st.tabs(
         [
-            "📋 Eurostat Release View",
-            "📈 Time Series & Trends",
-            "🌍 Country Ranking & Heatmap",
-            "🔍 Raw Data & API Explorer",
+            "Eurostat Release View",
+            "Time Series & Trends",
+            "Country Ranking & Heatmap",
+            "Raw Data & API Explorer",
         ]
     )
 

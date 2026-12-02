@@ -75,13 +75,13 @@ st.markdown(
 
 
 SECTIONS: list[str] = [
-    "📊 Inflation (HICP)",
-    "🏛️ GDP & Growth",
-    "💼 Wages & Labour Costs",
-    "⚙️ Productivity & Income Shares",
-    "🏷️ Markups & Sellers' Inflation",
-    "📈 Financial Markets & Commodities",
-    "🧭 Macro Overview",
+    "Inflation (HICP)",
+    "GDP & Growth",
+    "Wages & Labour Costs",
+    "Productivity & Income Shares",
+    "Markups & Sellers' Inflation",
+    "Financial Markets & Commodities",
+    "Macro Overview",
 ]
 
 

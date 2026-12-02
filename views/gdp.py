@@ -213,13 +213,13 @@ def render_gdp_section(
         tab_data,
     ) = st.tabs(
         [
-            "📋 GDP Release View",
-            "🧩 Contributions to GDP Growth",
-            "⚖️ Sectoral & Financial Balances",
-            "🏛️ Fiscal Balances & Debt",
-            "📈 Growth Trends",
-            "🌍 Ranking & Heatmap",
-            "🔍 Raw Data & APIs",
+            "GDP Release View",
+            "Contributions to GDP Growth",
+            "Sectoral & Financial Balances",
+            "Fiscal Balances & Debt",
+            "Growth Trends",
+            "Ranking & Heatmap",
+            "Raw Data & APIs",
         ]
     )
 

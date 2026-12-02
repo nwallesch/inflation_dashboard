@@ -414,10 +414,10 @@ def render_markets_section() -> None:
     # -----------------------------------------------------------------------
     tab_sov, tab_yc, tab_mm, tab_cmd = st.tabs(
         [
-            "🏛️ Sovereign Yields & Spreads (EA & US)",
-            "📈 Yield Curves & EUR Swap Curve",
-            "🏦 Money Markets & Policy Rates",
-            "🛢️ Commodities (Energy & Macro)",
+            "Sovereign Yields & Spreads (EA & US)",
+            "Yield Curves & EUR Swap Curve",
+            "Money Markets & Policy Rates",
+            "Commodities (Energy & Macro)",
         ]
     )
 
@@ -1059,7 +1059,7 @@ def render_markets_section() -> None:
     # -----------------------------------------------------------------------
     # Collapsible Data Sources & Freshness Audit Drawer
     # -----------------------------------------------------------------------
-    with st.expander("🔍 Data Sources & Freshness Audit + CSV Export", expanded=False):
+    with st.expander("Data Sources & Freshness Audit + CSV Export", expanded=False):
         audit_df = pd.DataFrame([r.audit_row() for r in all_results])
         st.dataframe(audit_df, width="stretch", hide_index=True)
 
