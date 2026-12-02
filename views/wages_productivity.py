@@ -25,6 +25,7 @@ from wages_analysis import (
     compute_wage_drift,
     compute_wages_productivity_panel,
     seasonally_adjust_monthly_hicp,
+    slice_ulc_chart_window,
 )
 from wages_data import (
     LCI_SECTOR_LABELS,
@@ -347,6 +348,7 @@ def render_wages_productivity_section(
     # Chart 1B: Cumulative Real-Wage Gains / Losses vs. Labour Productivity
     # -----------------------------------------------------------------------
     st.subheader("1B. Cumulative Real-Wage Gains / Losses vs. Labour Productivity")
+    cum_start_q = base_quarter
     if not panel.empty and panel["w_real_consumer"].notna().any():
         cw_col1, cw_col2 = st.columns([2.2, 1.2])
         with cw_col1:
@@ -440,8 +442,9 @@ def render_wages_productivity_section(
                 hovermode="x unified",
                 yaxis_title="Cumulative Transfer (% of 1 Annual Base Wage)",
                 xaxis_title="Quarter",
-                height=420,
-                margin=dict(l=55, r=20, t=45, b=35),
+                xaxis=dict(automargin=True, tickangle=-45),
+                height=430,
+                margin=dict(l=55, r=20, t=45, b=65),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
             show_chart(
@@ -467,11 +470,26 @@ def render_wages_productivity_section(
     # Chart 2: Unit Labor Cost Decomposition (YoY %)
     # -----------------------------------------------------------------------
     st.subheader("2. Unit Labour Cost (ULC) Growth Decomposition (YoY %)")
-    if not panel_w.empty:
+    expand_ulc_full = st.checkbox(
+        f"Expand Chart 2 to full selected window ({start_q} → {end_q}) instead of syncing with Chart 1B ({cum_start_q} → {end_q})",
+        value=False,
+        key="wp_ulc_expand_full",
+    )
+    if not panel.empty:
         c_col = "comp_log_yoy" if use_log_ulc else "comp_yoy"
         p_col = "prod_drag_log_yoy" if use_log_ulc else "prod_drag_yoy"
         n_col = "nulc_log_yoy" if use_log_ulc else "nulc_yoy"
-        d_df = panel_w.dropna(subset=[c_col, p_col, n_col])
+        def_col = "gdp_deflator_log_yoy" if use_log_ulc else "gdp_deflator_yoy"
+        rulc_gap_col = "rulc_log_growth_pp" if use_log_ulc else "rulc_growth_pp"
+
+        ulc_window = slice_ulc_chart_window(
+            panel,
+            cum_start_quarter=cum_start_q,
+            end_quarter=end_q,
+            sync_with_cum=not expand_ulc_full,
+            fallback_start_quarter=start_q,
+        )
+        d_df = ulc_window.dropna(subset=[c_col, p_col, n_col])
         if not d_df.empty:
             fig2 = go.Figure()
             fig2.add_trace(
@@ -480,7 +498,7 @@ def render_wages_productivity_section(
                     y=d_df[c_col],
                     name=f"Nominal Compensation Growth ({basis_short}, +)",
                     marker_color="#2563EB",
-                    hovertemplate="<b>Compensation</b><br>%{x}: %{y:+.2f}%<extra></extra>",
+                    hovertemplate="<b>Compensation</b>: %{y:+.2f}%<extra></extra>",
                 )
             )
             fig2.add_trace(
@@ -489,7 +507,7 @@ def render_wages_productivity_section(
                     y=d_df[p_col],
                     name="Productivity Contribution (inverted, −)",
                     marker_color="#10B981",
-                    hovertemplate="<b>Productivity drag</b><br>%{x}: %{y:+.2f} pp<extra></extra>",
+                    hovertemplate="<b>Productivity drag</b>: %{y:+.2f} pp<extra></extra>",
                 )
             )
             fig2.add_trace(
@@ -500,40 +518,60 @@ def render_wages_productivity_section(
                     name="Nominal ULC Growth",
                     line=dict(color="#1B2330", width=2.6),
                     marker=dict(size=5),
-                    hovertemplate="<b>Nominal ULC</b><br>%{x}: %{y:+.2f}%<extra></extra>",
+                    customdata=d_df[rulc_gap_col],
+                    hovertemplate=(
+                        "<b>Nominal ULC Growth</b>: %{y:+.2f}%<br>"
+                        "<b>ULC − GDP Deflator (Real ULC Δ)</b>: %{customdata:+.2f} pp<extra></extra>"
+                    ),
                 )
             )
+            if def_col in d_df.columns and d_df[def_col].notna().any():
+                def_sub = d_df.dropna(subset=[def_col])
+                fig2.add_trace(
+                    go.Scatter(
+                        x=def_sub["quarter"],
+                        y=def_sub[def_col],
+                        mode="lines",
+                        name="GDP Deflator Growth (YoY %)",
+                        line=dict(color=EUROSTAT_ORANGE, width=2.5, dash="dash"),
+                        hovertemplate="<b>GDP Deflator Growth</b>: %{y:+.2f}%<extra></extra>",
+                    )
+                )
             fig2.add_hline(y=0, line_color="#64748B", line_width=1)
             fig2.add_hline(
                 y=2.0,
-                line_dash="dash",
-                line_color=EUROSTAT_RED,
-                line_width=1.4,
+                line_dash="dot",
+                line_color="rgba(120, 120, 120, 0.6)",
+                line_width=1.2,
                 annotation_text="2.0% ECB benchmark",
-                annotation_position="top right",
+                annotation_position="top left",
+                annotation=dict(yshift=6, font=dict(color="rgba(120, 120, 120, 0.85)", size=11)),
             )
             fig2.update_layout(
                 barmode="relative",
                 hovermode="x unified",
                 yaxis_title="YoY Growth / Contribution (% / pp)",
                 xaxis_title="Quarter",
-                height=430,
-                margin=dict(l=50, r=20, t=45, b=35),
+                xaxis=dict(automargin=True, tickangle=-45),
+                height=440,
+                margin=dict(l=55, r=20, t=45, b=65),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
             )
             show_chart(
                 fig2,
                 info=(
-                    "**Why Central Banks Watch ULC**\n\n"
+                    "**Why Central Banks Watch ULC vs. GDP Deflator**\n\n"
                     "- **Rule of thumb:** Nominal wage growth of `3.5%` with `1.5%` productivity growth yields `2.0%` ULC growth — consistent with the ECB's 2% inflation target if profit markups stay constant.\n"
-                    "- **Log vs. Standard YoY:** Exact log-growth (`Δln`) eliminates the small cross-product residual `comp × prod` during large swings.\n"
+                    "- **Distribution signal (`ULC − GDP Deflator`):** Tracks the quarterly change in Real Unit Labour Costs (domestic wage share pressure). Negative values indicate domestic prices outpacing ULC (profit-margin expansion).\n"
                     "- **Caveat:** Short-term productivity dips during recessions mechanically push ULC up (labour hoarding) even when wage settlements are cooling."
                 ),
             )
             max_resid = float(d_df["ulc_log_resid" if use_log_ulc else "ulc_decomp_resid"].abs().max())
             st.caption(
                 f"Decomposition mode: **{ulc_mode}** (max identity residual = `{max_resid:.4f}` pp). "
-                "Positive productivity growth appears as a negative bar because higher productivity lowers unit labour costs."
+                "When the orange dashed **GDP Deflator** line sits above **Nominal ULC**, domestic prices are "
+                "outpacing unit labour costs (Real ULC falls / profit share expands). When **Nominal ULC** rises "
+                "above the **GDP Deflator**, labour is clawing back domestic income share."
             )
         else:
             st.info("No YoY ULC observations available in the selected window.")

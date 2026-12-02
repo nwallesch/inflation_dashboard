@@ -15,6 +15,7 @@ from wages_analysis import (
     compute_wage_drift,
     compute_wages_productivity_panel,
     seasonally_adjust_monthly_hicp,
+    slice_ulc_chart_window,
 )
 from wages_data import (
     fetch_ecb_negotiated_wages,
@@ -231,3 +232,44 @@ def test_log_stl_seasonal_adjustment_reduces_variance_and_handles_short_series()
     assert ext is True
     assert list(comb["time"]) == ["2025-11", "2025-12", "2026-01"]
     assert pytest.approx(comb.loc[2, "value"], abs=1e-9) == 132.6
+
+
+# ---------------------------------------------------------------------------
+# 6. GDP Deflator Overlay, Real ULC Growth Gap & Chart 2 Window Sync
+# ---------------------------------------------------------------------------
+
+
+def test_gdp_deflator_overlay_rulc_gap_and_window_sync():
+    nulc, rlpr, hicp, gdp_def = _sample_quarterly_inputs()
+    panel = compute_wages_productivity_panel(nulc, rlpr, hicp, gdp_def, base_quarter="2019-Q4")
+    valid = panel.dropna(subset=["nulc_yoy", "gdp_deflator_yoy", "nulc_log_yoy", "gdp_deflator_log_yoy"])
+    assert len(valid) == 8
+
+    # Verify gdp_deflator_yoy and gdp_deflator_log_yoy formulas match nulc conventions
+    expected_def_yoy = (panel["gdp_def_raw"] / panel["gdp_def_raw"].shift(4) - 1.0) * 100.0
+    expected_def_log = 100.0 * np.log(panel["gdp_def_raw"] / panel["gdp_def_raw"].shift(4))
+    assert float((valid["gdp_deflator_yoy"] - expected_def_yoy.loc[valid.index]).abs().max()) < 1e-9
+    assert float((valid["gdp_deflator_log_yoy"] - expected_def_log.loc[valid.index]).abs().max()) < 1e-9
+
+    # Exact Real ULC growth gap identities (< 1e-9)
+    assert float((valid["rulc_growth_pp"] - (valid["nulc_yoy"] - valid["gdp_deflator_yoy"])).abs().max()) < 1e-9
+    assert float((valid["rulc_log_growth_pp"] - (valid["nulc_log_yoy"] - valid["gdp_deflator_log_yoy"])).abs().max()) < 1e-9
+
+    # Chart 2 quarter index matches Chart 1B start/end quarters when synced
+    cum = compute_cumulative_real_wage_gaps(panel, cum_start_quarter="2020-Q2")
+    cum = cum[cum["quarter"] <= "2021-Q3"]
+    ulc_synced = slice_ulc_chart_window(panel, cum_start_quarter="2020-Q2", end_quarter="2021-Q3", sync_with_cum=True)
+    assert list(ulc_synced["quarter"]) == list(cum["quarter"])
+    assert ulc_synced["quarter"].iloc[0] == "2020-Q2"
+    assert ulc_synced["quarter"].iloc[-1] == "2021-Q3"
+
+    # Expanding to full window restores fallback_start_quarter
+    ulc_full = slice_ulc_chart_window(
+        panel,
+        cum_start_quarter="2020-Q2",
+        end_quarter="2021-Q3",
+        sync_with_cum=False,
+        fallback_start_quarter="2019-Q1",
+    )
+    assert ulc_full["quarter"].iloc[0] == "2019-Q1"
+    assert ulc_full["quarter"].iloc[-1] == "2021-Q3"

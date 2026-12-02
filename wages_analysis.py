@@ -209,6 +209,8 @@ def compute_wages_productivity_panel(
     df["w_real_consumer_yoy"] = (df["w_real_consumer"] / df["w_real_consumer"].shift(4) - 1.0) * 100.0
     df["w_real_producer_yoy"] = (df["w_real_producer"] / df["w_real_producer"].shift(4) - 1.0) * 100.0
     df["rulc_yoy"] = (df["rulc_idx"] / df["rulc_idx"].shift(4) - 1.0) * 100.0
+    df["gdp_deflator_yoy"] = (df["gdp_def_raw"] / df["gdp_def_raw"].shift(4) - 1.0) * 100.0
+    df["rulc_growth_pp"] = df["nulc_yoy"] - df["gdp_deflator_yoy"]
 
     # Exact additive log-growth decomposition: Δln(NULC) == Δln(Comp) - Δln(Prod)
     df["comp_log_yoy"] = 100.0 * np.log(df["w_nom_raw"] / df["w_nom_raw"].shift(4))
@@ -216,6 +218,8 @@ def compute_wages_productivity_panel(
     df["prod_drag_log_yoy"] = -df["prod_log_yoy"]
     df["nulc_log_yoy"] = 100.0 * np.log(df["nulc_raw"] / df["nulc_raw"].shift(4))
     df["ulc_log_resid"] = df["nulc_log_yoy"] - (df["comp_log_yoy"] - df["prod_log_yoy"])
+    df["gdp_deflator_log_yoy"] = 100.0 * np.log(df["gdp_def_raw"] / df["gdp_def_raw"].shift(4))
+    df["rulc_log_growth_pp"] = df["nulc_log_yoy"] - df["gdp_deflator_log_yoy"]
 
     # Quarter-end timestamp for clean Plotly x-axis rendering
     df["quarter"] = df.index.astype(str)
@@ -276,6 +280,21 @@ def compute_cumulative_real_wage_gaps(
     work["cum_consumer_total_pct"] = d_all.cumsum() / 4.0
     work["equiv_months_pay"] = (work["cum_consumer_total_pct"] / 100.0) * 12.0
     return work
+
+
+def slice_ulc_chart_window(
+    panel_df: pd.DataFrame,
+    cum_start_quarter: str,
+    end_quarter: str,
+    sync_with_cum: bool = True,
+    fallback_start_quarter: str | None = None,
+) -> pd.DataFrame:
+    """Slice Chart 2's ULC decomposition DataFrame to match Chart 1B's start/end quarters."""
+    if panel_df.empty:
+        return panel_df
+    q_col = panel_df["quarter"] if "quarter" in panel_df.columns else panel_df.index.astype(str)
+    start_q = cum_start_quarter if sync_with_cum else (fallback_start_quarter or str(q_col.min()))
+    return panel_df.loc[(q_col >= start_q) & (q_col <= end_quarter)].copy()
 
 
 def compute_wage_drift(
