@@ -22,9 +22,12 @@ An interactive Python web dashboard built with **Streamlit** and **Plotly** that
 5. **🏷️ Markups & Sellers' Inflation** — `nama_10_a64`, `nama_10_a64_e`, & `nasa_10_nf_tr` (`S11`)
    - **Kaleckian Markup & Counterfactual Decomposition:** Computes pure Non-Financial Corporate (`S11`) markups (`m = B2G / (D1 + P2)`) and self-employment-adjusted NACE A*64 sectoral markups (`1995–latest`), plus the exact Kaleckian constant-markup counterfactual (`h_const_m = m_base(1+j) / [1 + m_base(1+j)]`) separating **Cost-Ratio Pass-Through** (`Δh_cost_ratio`) from **Pure Markup Expansion** (`Δh_markup`).
    - Includes `TOTAL ex-Real Estate (L68)` series, sectoral markup shift rankings (`All Clean Sectors` vs. `Systemically Significant Upstream/Distribution`), and a collapsible **Methodology & Data Quality Audit** drawer.
-6. **📈 Financial Markets, Spreads & Commodities** — `irt_lt_mcby_m`, Bundesbank `BBSSY`/`BBSDI`/`BBIG1`, ECB `YC`/`EST`/`FM`, FRED, & `yfinance`
+6. **Capacity Utilisation** — FRED (`BSCURT02*Q160S` & Federal Reserve G.17 `TCU`, `MCUMFN`, `CAPUTL*`, `INDPRO`, `CAPB50001S`)
+   - Cross-country European & transatlantic manufacturing capacity utilisation (`24` countries/aggregates on FRED), pre-pandemic (`1995–2019`) slack/overheating gap decomposition, historical percentiles, and country × quarter heatmap.
+   - US Federal Reserve G.17 industrial sectors, supply-chain **Stage-of-Process** bottleneck pipeline (`Crude` vs. `Primary & Semifinished` vs. `Finished`), 7 manufacturing sub-sectors, and **Industrial Production vs. Physical Capacity** (`INDPRO` / `CAPB50001S`) decomposition.
+7. **📈 Financial Markets, Spreads & Commodities** — `irt_lt_mcby_m`, Bundesbank `BBSSY`/`BBSDI`/`BBIG1`, ECB `YC`/`EST`/`FM`, FRED, & `yfinance`
    - 10Y sovereign yields & spreads vs. German Bund (`BTP–Bund`, `OAT–Bund`, `Bono–Bund`, daily `US–Bund`), term-structure curves (`ECB AAA`, `All-Issuer`, `US Treasury`, monthly EOM `EUR Swap Curve`), `2s10s` slopes, money-market & central bank policy corridors (`€STR`, `ECB DFR`, daily `Euribor`, `SOFR`, `Fed Funds`), and energy/metals/agriculture commodities (`TTF`, `Brent`, `WTI`, `Copper`, `Gold`, `Wheat`).
-7. **🧭 Macro Overview (Cross-Indicators)** — Combines Inflation, GDP, Wages, Productivity, Income Shares, and Monthly Unemployment (`une_rt_m`)
+8. **🧭 Macro Overview (Cross-Indicators)** — Combines Inflation, GDP, Wages, Productivity, Income Shares, and Monthly Unemployment (`une_rt_m`)
    - 4-pillar macro scorecard & synchronized 2×2 macro monitor.
    - **Growth vs. Inflation Quadrant** and **Empirical Phillips Curve Explorer** (over time & cross-country).
    - Unified cross-country macroeconomic scorecard with CSV export and full API URL reproducibility.

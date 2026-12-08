@@ -13,6 +13,7 @@ from __future__ import annotations
 import streamlit as st
 
 from eurostat_client import GEO_LABELS, GEO_PRESETS
+from views.capacity import render_capacity_section
 from views.gdp import render_gdp_section
 from views.inflation import render_inflation_section
 from views.macro import render_macro_section
@@ -90,6 +91,7 @@ SECTIONS: list[str] = [
     "Wages & Productivity",
     "Productivity & Income Shares",
     "Markups & Sellers' Inflation",
+    "Capacity Utilisation",
     "Financial Markets & Commodities",
     "Macro Overview",
 ]
@@ -348,6 +350,13 @@ elif active_section == SECTIONS[4]:
 elif active_section == SECTIONS[5]:
     render_markups_section(focus_geo=focus_geo)
 elif active_section == SECTIONS[6]:
+    render_capacity_section(
+        focus_geo=focus_geo,
+        selected_geos=selected_geos,
+        start_month=start_month,
+        end_month=end_month,
+    )
+elif active_section == SECTIONS[7]:
     render_markets_section()
 else:
     render_macro_section(
